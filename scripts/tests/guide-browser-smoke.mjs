@@ -164,10 +164,14 @@ async function assertAboutCards(page, locale = 'zh') {
     ['mobile', { width: 390, height: 844 }],
   ]) {
     await page.setViewportSize(size);
-    const boxes = await Promise.all((await links.all()).map(link => link.boundingBox()));
+    await page.waitForFunction(width => innerWidth === width, size.width);
+    const boxes = await links.evaluateAll(elements => elements.map(element => {
+      const rect = element.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null;
+    }));
     assert(boxes.every(Boolean));
     for (let index = 1; index < boxes.length; index++) {
-      assert(boxes[index - 1].y + boxes[index - 1].height <= boxes[index].y + 1, 'guide links stack in one column');
+      assert(boxes[index - 1].y + boxes[index - 1].height <= boxes[index].y + 1, `guide links stack in one column: ${JSON.stringify(boxes)}`);
     }
     for (const dark of [false, true]) {
       await setTheme(page, dark);
@@ -194,6 +198,7 @@ async function assertResponsiveGuide(page, path) {
     ['mobile', { width: 390, height: 844 }],
   ]) {
     await page.setViewportSize(size);
+    await page.waitForFunction(width => innerWidth === width, size.width);
     const desktop = page.locator('.guide-toc-desktop');
     const mobile = page.locator('details.guide-toc-mobile');
     assert.equal(await desktop.isVisible(), viewport === 'desktop', 'desktop ToC matches viewport');
@@ -202,9 +207,15 @@ async function assertResponsiveGuide(page, path) {
       if (!await mobile.evaluate(element => element.open)) await mobile.locator(':scope > summary').click();
       await clickAnchor(page, mobile.locator('a[href*="#"]').first());
     } else {
-      const [tocBox, articleBox] = await Promise.all([
-        desktop.boundingBox(), page.locator('article[data-pagefind-body]').boundingBox(),
-      ]);
+      const [tocBox, articleBox] = await page.evaluate(() => {
+        const box = selector => {
+          const element = document.querySelector(selector);
+          if (!element) return null;
+          const rect = element.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0 ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null;
+        };
+        return [box('.guide-toc-desktop'), box('article[data-pagefind-body]')];
+      });
       assert(tocBox && articleBox && tocBox.x >= articleBox.x + articleBox.width, 'desktop ToC sits beside the article without overlap');
       await clickAnchor(page, desktop.locator('a[href*="#"]').first());
       await clickAnchor(page, desktop.locator('a[href*="#"]').last());
@@ -428,11 +439,18 @@ async function assertCrossReferences(page, { noJavaScript = false } = {}) {
     assert.equal(await target.evaluate(element => Boolean(element.closest('[data-footnotes], .footnotes'))), false, 'definition stays in the article body');
     assert((await target.locator('.numbered-content').innerText()).trim().length > 0, 'numbered block retains its definition');
     if (id === 'xref-energy') assert(await target.locator('.katex').count() > 0, 'equation remains rendered inside its numbered definition');
-    const [bodyBox, numberBox, targetBox] = await Promise.all([
-      target.locator(':scope > .numbered-content').boundingBox(),
-      target.locator(':scope > .reference-number').boundingBox(),
-      target.boundingBox(),
-    ]);
+    const [bodyBox, numberBox, targetBox] = await target.evaluate(element => {
+      const box = node => {
+        if (!node) return null;
+        const rect = node.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0 ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null;
+      };
+      return [
+        box(element.querySelector(':scope > .numbered-content')),
+        box(element.querySelector(':scope > .reference-number')),
+        box(element),
+      ];
+    });
     assert(bodyBox && numberBox && targetBox);
     assert(numberBox.x >= bodyBox.x + bodyBox.width - 1, 'number sits to the right of the definition');
     assert(numberBox.x + numberBox.width <= targetBox.x + targetBox.width + 1, 'number stays inside the block');
