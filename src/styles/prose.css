@@ -660,7 +660,10 @@
   font-size:.9375rem;
   font-weight:750;
   font-style:normal;
+  line-height:1.6;
 }
+.prose-custom .markdown-alert-title > span { min-width:0; }
+.prose-custom .markdown-alert > :last-child { margin-bottom:0; }
 .prose-custom .markdown-alert-title::before {
   content:'';
   flex:none;

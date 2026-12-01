@@ -6,8 +6,8 @@ import { unified } from '@astrojs/markdown-remark';
 import tailwindcss from '@tailwindcss/vite';
 import sitemap from '@astrojs/sitemap';
 import remarkMath from 'remark-math';
-import remarkDirective from 'remark-directive';
 import remarkCrossReferences from './src/plugins/remark-cross-references.mjs';
+import remarkCodeGroup from './src/plugins/remark-code-group.mjs';
 import rehypeCrossReferenceTargets from './src/plugins/rehype-cross-reference-targets.mjs';
 import rehypeKatex from 'rehype-katex';
 import rehypeGithubAlerts from './src/plugins/rehype-github-alerts.mjs';
@@ -91,7 +91,7 @@ export default defineConfig({
   markdown: {
     processor: unified({
       gfm: true,
-      remarkPlugins: [remarkMath, remarkDirective, remarkCrossReferences],
+      remarkPlugins: [remarkMath, remarkCrossReferences, remarkCodeGroup],
       rehypePlugins: [rehypeLocalizedLinks, rehypeGithubAlerts, rehypeReading, rehypeKatex, rehypeMathMetadata, [rehypeCodeGroup, { assets: 'none', diagnostics: 'error' }], rehypeCrossReferenceTargets],
     }),
     shikiConfig: {

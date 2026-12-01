@@ -27,7 +27,7 @@ const textContent = node => node.type === 'text' ? node.value : (node.children ?
 test('the merged guide separates top-level sections and renders GFM extensions', () => {
   assert.equal(config.markdown.processor.options.gfm, true);
   assert.deepEqual(nodes.filter(node => node.tagName === 'h2' && node.properties.id !== 'footnote-label').map(textContent), [
-    '从草稿到发布', '格式约定', '语法与效果', '实操样例', '参考资料',
+    '发布流程', 'Markdown 语法与本站方言', '参考资料',
   ]);
   assert.deepEqual(nodes.filter(node => node.tagName === 'h3' && ['CommonMark 基础', 'GFM 正式扩展', '内嵌 HTML', '本站插件与渲染增强'].includes(textContent(node))).map(textContent), [
     'CommonMark 基础', 'GFM 正式扩展', '内嵌 HTML', '本站插件与渲染增强',
@@ -55,16 +55,20 @@ test('the merged guide separates top-level sections and renders GFM extensions',
   assert(nodes.some(node => node.tagName === 'code' && textContent(node).includes('| :--- | :---: | ---: |')), 'source examples remain literal code');
 });
 
-test('the writing guide renders every documented alert and both authored code groups', () => {
+test('the writing guide renders every documented alert and its authored code group', () => {
   const alerts = nodes.filter(node => hasClass(node, 'markdown-alert'));
   assert.equal(alerts.length, 5);
   for (const type of ['note', 'tip', 'important', 'warning', 'caution']) {
     assert(alerts.some(node => hasClass(node, `markdown-alert-${type}`)));
   }
-  assert.equal(nodes.filter(node => hasClass(node, 'rehype-code-group')).length, 2);
-  assert.equal(nodes.filter(node => node.properties.role === 'tab').length, 4);
+  assert.deepEqual(
+    nodes.filter(node => hasClass(node, 'markdown-alert-title')).map(textContent),
+    ['NOTE', '最小可运行示例', 'IMPORTANT', 'WARNING', 'CAUTION'],
+  );
+  assert.equal(nodes.filter(node => hasClass(node, 'rehype-code-group')).length, 1);
+  assert.equal(nodes.filter(node => node.properties.role === 'tab').length, 2);
   const panels = nodes.filter(node => node.properties.role === 'tabpanel');
-  assert.equal(panels.length, 4);
+  assert.equal(panels.length, 2);
   assert(panels.every(node => node.properties.hidden !== true), 'all examples remain readable without JavaScript');
   const ids = nodes.map(node => node.properties.id).filter(Boolean);
   assert.equal(new Set(ids).size, ids.length, 'code groups and document anchors must not share IDs');
@@ -114,16 +118,20 @@ test('the English writing guide preserves rendered features and localizes reader
     assert(byId.has(decodeURIComponent(link.properties.href.slice(1))), `missing English target for ${link.properties.href}`);
   }
   assert.equal(elements.filter(node => hasClass(node, 'markdown-alert')).length, 5);
-  assert.equal(elements.filter(node => hasClass(node, 'rehype-code-group')).length, 2);
+  assert.deepEqual(
+    elements.filter(node => hasClass(node, 'markdown-alert-title')).map(textContent),
+    ['NOTE', 'Minimal runnable example', 'IMPORTANT', 'WARNING', 'CAUTION'],
+  );
+  assert.equal(elements.filter(node => hasClass(node, 'rehype-code-group')).length, 1);
   assert.equal(elements.filter(node => hasClass(node, 'numbered-reference')).length, 2);
   assert.equal(english.metadata.frontmatter.hasMath, true);
   assert(elements.some(node => node.properties['aria-label']?.startsWith('Enlarge image') || node.properties.ariaLabel?.startsWith('Enlarge image')));
   assert(elements.some(node => node.tagName === 'a' && node.properties.href === '/en/about/'));
   assert.deepEqual(english.metadata.localImagePaths, ['../img/guide-rag.jpeg']);
-  // Chinese typography examples are intentional; other top-level sections stay English.
+  assert.deepEqual(
+    elements.filter(node => node.tagName === 'h2' && node.properties.id !== 'footnote-label').map(textContent),
+    ['Publishing workflow', 'Markdown syntax and site dialect', 'References'],
+  );
   const englishText = textContent(fromHtml(english.code, { fragment: true }));
-  assert.match(englishText, /Chinese typography/);
-  assert.match(englishText, /使用 Godot 创建场景/);
-  assert.match(englishText, /From draft to publication/);
-  assert.match(englishText, /Syntax and examples/);
+  assert.doesNotMatch(englishText, /[\u3400-\u9fff]/u);
 });

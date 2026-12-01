@@ -134,7 +134,7 @@ async function assertLocaleContent(page, path) {
     const clone = main.cloneNode(true);
     for (const code of clone.querySelectorAll('script, style, template')) code.remove();
     // Chinese typography examples are intentional examples, not untranslated UI.
-    const typography = clone.querySelector('#chinese-typography');
+    const typography = clone.querySelector('#chinese-typography-and-numbers');
     if (typography) {
       let sibling = typography.nextElementSibling;
       while (sibling && sibling.tagName !== 'H2') {
@@ -494,7 +494,7 @@ try {
     await settleImages(page);
     await assertGuideNavigation(page, path);
     if (path.endsWith('/about/writing/')) {
-      await assertCodeGroup(page, 2);
+      await assertCodeGroup(page, 1);
       await assertMarkdownFeatures(page);
       await assertImageViewer(page);
     }
@@ -517,7 +517,7 @@ try {
     await assertLocaleContent(page, path);
     await assertGuideNavigation(page, path);
     if (path.endsWith('/about/writing/')) {
-      await assertCodeGroup(page, 2);
+      await assertCodeGroup(page, 1);
       await assertMarkdownFeatures(page);
       await assertImageViewer(page);
     }
@@ -550,7 +550,7 @@ try {
     await assertNoOverflow(plain, `${path} without JavaScript`);
     if (path.endsWith('/about/writing/')) {
       const panels = plain.locator('article .rcg-block');
-      assert.equal(await panels.count(), 4);
+      assert.equal(await panels.count(), 2);
       for (const panel of await panels.all()) {
         assert(await panel.isVisible(), 'every language remains readable without JavaScript');
         assert((await panel.innerText()).trim().length > 0);

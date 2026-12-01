@@ -51,12 +51,38 @@ test('math assets follow parsed formulas without requiring a frontmatter flag', 
 test('configured alert and reading plugins retain notices and accessible image zoom controls', async () => {
   const { code } = await renderer.render('> [!NOTE]\n> 保留提醒内容。\n\n![示意图](/avatar.png)');
   assert.match(code, /<blockquote class="markdown-alert markdown-alert-note">/);
-  assert.match(code, /class="markdown-alert-title">NOTE · 注释<\/p>/);
+  assert.match(code, /class="markdown-alert-title">NOTE<\/p>/);
+  assert.doesNotMatch(code, /注释/);
   assert.match(code, /保留提醒内容。/);
   assert.doesNotMatch(code, /\[!NOTE\]/);
   assert.match(code, /<figure><button\b[^>]*class="image-zoom"[^>]*aria-label="放大图片：示意图"/);
   assert.match(code, /<img\b[^>]*src="\/avatar.png"[^>]*loading="lazy"[^>]*decoding="async"/);
   assert.match(code, /<figcaption>示意图<\/figcaption>/);
+});
+
+test('alerts support custom titles, inline title formatting, blank quote lines, and letter-only defaults', async () => {
+  const { code } = await renderer.render(`> [!TIP] 自定义小贴士
+> 第一条建议。
+
+> [!IMPORTANT] 挂载 \`Node\` 与 **场景**
+> 先挂脚本。
+
+> [!WARNING] 共享资源风险
+>
+> 修改会影响所有实例。
+
+> [!caution]
+>
+> 删除前请先备份。
+
+> \`[!NOTE]\` 作为行内代码时保持普通引用。`);
+
+  assert.match(code, /<blockquote class="markdown-alert markdown-alert-tip"><p class="markdown-alert-title">自定义小贴士<\/p>\s*<p>第一条建议。<\/p>\s*<\/blockquote>/);
+  assert.match(code, /<blockquote class="markdown-alert markdown-alert-important"><p class="markdown-alert-title"><span>挂载 <code>Node<\/code> 与 <strong>场景<\/strong><\/span><\/p>\s*<p>先挂脚本。<\/p>\s*<\/blockquote>/);
+  assert.match(code, /<blockquote class="markdown-alert markdown-alert-warning"><p class="markdown-alert-title">共享资源风险<\/p>\s*<p>修改会影响所有实例。<\/p>\s*<\/blockquote>/);
+  assert.match(code, /<blockquote class="markdown-alert markdown-alert-caution"><p class="markdown-alert-title">CAUTION<\/p>\s*<p>删除前请先备份。<\/p>\s*<\/blockquote>/);
+  assert.doesNotMatch(code, /<p>\s*<\/p>/);
+  assert.match(code, /<blockquote>\s*<p><code>\[!NOTE\]<\/code> 作为行内代码时保持普通引用。<\/p>\s*<\/blockquote>/);
 });
 
 test('Markdown language follows the article directory and preserves document frontmatter fallback', async () => {
@@ -72,11 +98,9 @@ test('Markdown language follows the article directory and preserves document fro
 | --- | --- |
 | Example | 1 |
 
-:::numbered{#example}
-Definition.
-:::
+Definition. {#example}
 
-:ref[example]`;
+[@example]`;
   const cases = [
     ['relative Chinese article', { fileURL: 'posts/zh/en/note.md' }, 'zh'],
     ['absolute English article', { fileURL: new URL('posts/en/zh/note.md', root) }, 'en'],
@@ -93,7 +117,7 @@ Definition.
     const english = locale === 'en';
     for (const expected of [
       `href="/${locale}/posts/GDScript/"`,
-      `class="markdown-alert-title">${english ? 'NOTE' : 'NOTE · 注释'}</p>`,
+      'class="markdown-alert-title">NOTE</p>',
       `aria-label="${english ? 'Enlarge image: Diagram' : '放大图片：Diagram'}"`,
       `aria-label="${english ? 'Table (scroll horizontally)' : '表格（可横向滚动）'}"`,
       `aria-label="${english ? 'See reference 1' : '参见编号 1'}"`,

@@ -57,13 +57,13 @@ $$
 
 ## ${locale === 'zh' ? '第一组代码' : 'First code group'}
 
-::: code-group labels=[GDScript, C#]
+::: code-group
 
-\`\`\`gdscript
+\`\`\`gdscript [GDScript]
 print("first-gdscript-${'wide-code-'.repeat(22)}")
 \`\`\`
 
-\`\`\`cs
+\`\`\`cs [C#]
 GD.Print("first-csharp-${'wide-code-'.repeat(22)}");
 \`\`\`
 
@@ -71,13 +71,13 @@ GD.Print("first-csharp-${'wide-code-'.repeat(22)}");
 
 ## ${locale === 'zh' ? '第二组代码' : 'Second code group'}
 
-::: code-group labels=[GDScript, C#]
+::: code-group
 
-\`\`\`gdscript
+\`\`\`gdscript [GDScript]
 print("second-gdscript-independent")
 \`\`\`
 
-\`\`\`cs
+\`\`\`cs [C#]
 GD.Print("second-csharp-independent");
 \`\`\`
 

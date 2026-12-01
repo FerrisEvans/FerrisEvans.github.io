@@ -5,9 +5,12 @@ import config from '../../astro.config.mjs';
 
 const { processor, ...sharedOptions } = config.markdown;
 const renderer = await processor.createRenderer(sharedOptions);
-const fence = (language, code) => `\`\`\`${language}\n${code}\n\`\`\``;
-const group = (labels, blocks) => `::: code-group labels=[${labels.join(', ')}]\n\n${blocks.join('\n\n')}\n\n:::`;
-const pair = group(['GDScript', 'C#'], [fence('gdscript', 'print("你好")'), fence('csharp', 'GD.Print("你好");')]);
+const fence = (language, code, label) => {
+  const info = [language, label ? `[${label}]` : ''].filter(Boolean).join(' ');
+  return `\`\`\`${info}\n${code}\n\`\`\``;
+};
+const group = (blocks, opener = '::: code-group') => `${opener}\n\n${blocks.join('\n\n')}\n\n:::`;
+const pair = group([fence('gdscript', 'print("你好")', 'GDScript'), fence('csharp', 'GD.Print("你好");', 'C#')]);
 const elements = html => {
   const result = [];
   const visit = node => {
@@ -45,7 +48,10 @@ test('line gutters preserve blank lines, indentation, escaped source and a trail
 
 test('each tab panel starts line numbering at one and keeps every source line without JavaScript', async () => {
   const sources = ['first\n\n  third', 'alpha\nbeta\n'];
-  const { code } = await renderer.render(group(['Text A', 'Text B'], sources.map(source => fence('text', source))));
+  const { code } = await renderer.render(group([
+    fence('text', sources[0], 'Text A'),
+    fence('text', sources[1], 'Text B'),
+  ]));
   const nodes = elements(code);
   const panels = nodes.filter(node => node.properties.role === 'tabpanel');
   assert.equal(panels.length, 2);
@@ -66,6 +72,7 @@ test('installed code-group plugin preserves real Shiki highlighting, accessible 
   const tabs = nodes.filter(node => node.properties.role === 'tab');
   const panels = nodes.filter(node => node.properties.role === 'tabpanel');
   assert.equal(tabs.length, 2);
+  assert.deepEqual(tabs.map(textContent), ['GDScript', 'C#']);
   assert.equal(panels.length, 2);
   for (let i = 0; i < tabs.length; i++) {
     assert.deepEqual(tabs[i].properties.ariaControls, [panels[i].properties.id]);
@@ -79,6 +86,16 @@ test('installed code-group plugin preserves real Shiki highlighting, accessible 
   assert.doesNotMatch(code, /<script|<style|::: code-group/);
 });
 
+test('omitted [Label] falls back to fence language and :::code-group without space also works', async () => {
+  const { code } = await renderer.render(group([
+    fence('python', 'print(1)'),
+    fence('javascript', 'console.log(1)'),
+    fence('', 'plain'),
+  ], ':::code-group'));
+  const tabs = elements(code).filter(node => node.properties.role === 'tab');
+  assert.deepEqual(tabs.map(textContent), ['python', 'javascript', 'code']);
+});
+
 test('multiple groups receive distinct IDs and ordinary code remains outside the tabs', async () => {
   const { code } = await renderer.render(`${pair}\n\nAnother example.\n\n${pair}\n\n${fence('js', 'console.log("plain");')}`);
   const nodes = elements(code);
@@ -90,7 +107,7 @@ test('multiple groups receive distinct IDs and ordinary code remains outside the
 });
 
 test('one code block works as one labelled panel without removing code', async () => {
-  const { code } = await renderer.render(group(['Python'], [fence('python', 'print(42)')]));
+  const { code } = await renderer.render(group([fence('python', 'print(42)', 'Python')]));
   const nodes = elements(code);
   assert.equal(nodes.filter(node => node.properties.role === 'tab').length, 1);
   assert.equal(nodes.filter(node => node.properties.role === 'tabpanel').length, 1);
@@ -98,16 +115,25 @@ test('one code block works as one labelled panel without removing code', async (
 });
 
 test('label text and code cannot inject HTML or event handlers', async () => {
-  const { code } = await renderer.render(group(['&lt;img src=x onerror=bad&gt;', 'Python 3'], [fence('js', 'const value = "<script>";'), fence('python', 'print("safe")')]));
+  const { code } = await renderer.render(group([
+    fence('js', 'const value = "<script>";', '<img src=x onerror=bad>'),
+    fence('python', 'print("safe")', 'Python 3'),
+  ]));
   const nodes = elements(code);
   assert.equal(nodes.filter(node => node.properties.role === 'tab').length, 2);
   assert(!nodes.some(node => ['img', 'script'].includes(node.tagName)));
   assert(nodes.every(node => !Object.keys(node.properties ?? {}).some(key => /^on/i.test(key))));
 });
 
-test('a mismatched label count fails with an actionable authoring error', async t => {
+test('malformed code groups fail with actionable authoring errors', async t => {
   t.mock.method(console, 'error', () => {});
-  await assert.rejects(renderer.render(group(['Only one'], [fence('js', 'one()'), fence('python', 'two()')])), /Code group has 1 labels but 2 panels/);
+  await assert.rejects(renderer.render('::: code-group\n\n```js\none()\n```'), /Unclosed ::: code-group/);
+  await assert.rejects(renderer.render('::: code-group\n\n:::'), /must contain one or more fenced code blocks/);
+  await assert.rejects(renderer.render('::: code-group\n\nNot a code block.\n\n:::'), /must contain one or more fenced code blocks/);
+  await assert.rejects(
+    renderer.render(`::: code-group labels=[Only one]\n\n${fence('js', 'one()')}\n\n${fence('python', 'two()')}\n\n:::`),
+    /Code group has 1 labels but 2 panels/,
+  );
 });
 
 test('groups work in blockquotes and example fences do not become tabs', async () => {
