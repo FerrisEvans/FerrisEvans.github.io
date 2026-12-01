@@ -6,6 +6,7 @@ import type { HoverTarget } from './types';
 export function createActivity(root: Object3D, scene: Scene) {
   const parts = new Map<string, { object: Object3D; rotation: Object3D['rotation']; scale: Vector3 }>();
   for (const name of ['Dog_Head', 'Dog_Tail', 'Dog_Ear_L', 'Dog_Ear_R', 'Dog_Arm_L', 'Dog_Eye_L', 'Dog_Eye_R',
+    'PlushDog_Body', 'PlushDog_Head', 'PlushDog_Tail', 'PlushDog_Ear_L', 'PlushDog_Ear_R', 'PlushDog_Arm_L', 'PlushDog_Arm_R', 'PlushDog_Eye_L', 'PlushDog_Eye_R',
     'Rabbit_Head', 'Rabbit_Ear_L', 'Rabbit_Ear_R', 'Rabbit_Eye_L', 'Rabbit_Eye_R', 'Rabbit_WateringCan']) {
     const object = root.getObjectByName(name);
     if (object) parts.set(name, { object, rotation: object.rotation.clone(), scale: object.scale.clone() });
@@ -21,10 +22,14 @@ export function createActivity(root: Object3D, scene: Scene) {
   drops.name = 'Rabbit_WateringDrops'; drops.visible = false; drops.frustumCulled = false; scene.add(drops);
   const dummy = new Object3D(), start = new Vector3(), end = new Vector3(), control = new Vector3();
   const direction = new Vector3(), tangent = new Vector3(), up = new Vector3(0, 1, 0);
-  let active: HoverTarget | null = null, reduced = true, motion = 0, dogGreeting = 0, rabbitGreeting = 0, sniff = 0, pour = 0;
-  let tailPhase = 0, earPhase = 0;
+  let active: HoverTarget | null = null, reduced = true, motion = 0, dogGreeting = 0, plushDogGreeting = 0, rabbitGreeting = 0;
+  let sniff = 0, plushSniff = 0, pour = 0;
+  let tailPhase = 0, earPhase = 0, plushTailPhase = 0, plushEarPhase = 0;
   const rotate = (name: string, axis: 'x'|'y'|'z', value: number) => {
     const part = parts.get(name); if (part) part.object.rotation[axis] = part.rotation[axis] + value;
+  };
+  const breathe = (name: string, value: number) => {
+    const part = parts.get(name); if (part) part.object.scale.y = part.scale.y * (1 + value);
   };
   function blink(name: string, value: number) {
     const part = parts.get(name); if (part) part.object.scale.y = part.scale.y * (1 - .88 * value);
@@ -35,8 +40,14 @@ export function createActivity(root: Object3D, scene: Scene) {
     reduced = nextReduced;
     motion = reduced ? 0 : MathUtils.damp(motion, 1, 4, dt);
     dogGreeting = reduced ? 0 : MathUtils.damp(dogGreeting, Number(active === 'about'), 6, dt);
+    plushDogGreeting = reduced ? 0 : MathUtils.damp(plushDogGreeting, Number(active === 'plushDog'), 6, dt);
     rabbitGreeting = reduced ? 0 : MathUtils.damp(rabbitGreeting, Number(active === 'rabbit'), 6, dt);
-    if (!reduced) { tailPhase += dt * (4.2 + dogGreeting * 6.8); earPhase += dt * (2.3 + dogGreeting * 2.7); }
+    if (!reduced) {
+      tailPhase += dt * (4.2 + dogGreeting * 6.8);
+      earPhase += dt * (2.3 + dogGreeting * 2.7);
+      plushTailPhase += dt * (4.4 + plushDogGreeting * 7.2);
+      plushEarPhase += dt * (2.4 + plushDogGreeting * 2.9);
+    }
     // A short sniff at the flowers, a look around, then another unhurried pause.
     sniff = beat(time % 12, .8, 4, 1) * motion * (1 - dogGreeting);
     const looking = (1 - sniff) * motion * (1 - dogGreeting);
@@ -53,6 +64,30 @@ export function createActivity(root: Object3D, scene: Scene) {
     rotate('Dog_Arm_L', 'z', dogGreeting * (-1.05 + Math.sin(time * 7) * .13));
     const dogBlink = reduced ? 0 : Math.exp(-Math.pow(((time + 2.1) % 5.3 - 4.8) / .105, 2));
     blink('Dog_Eye_L', dogBlink); blink('Dog_Eye_R', dogBlink);
+
+    // The plush dog shares the full idle & hover repertoire: soft breathing,
+    // curious sniffing bows, looking around, blinks, and an enthusiastic paw wave on hover.
+    plushSniff = beat((time + 4.8) % 11.5, 1.0, 4.1, 1.0) * motion * (1 - plushDogGreeting);
+    const plushLooking = (1 - plushSniff) * motion * (1 - plushDogGreeting);
+    breathe('PlushDog_Body', motion * Math.sin(time * 1.9 + .5) * .012 + plushDogGreeting * Math.sin(time * 7.4) * .014);
+    rotate('PlushDog_Body', 'x', plushSniff * .035 - plushDogGreeting * .035);
+    rotate('PlushDog_Body', 'z', plushLooking * Math.sin(time * .55) * .015 + plushDogGreeting * Math.sin(plushTailPhase * .5) * .025);
+    rotate('PlushDog_Head', 'x', plushSniff * (.24 + Math.sin(time * 8.6) * .024) - plushDogGreeting * .07);
+    rotate('PlushDog_Head', 'y', plushLooking * Math.sin(time * .68 + 1.2) * .14 + plushDogGreeting * Math.sin(time * 2.4) * .06);
+    rotate('PlushDog_Head', 'z', plushLooking * Math.sin(time * .88 + .6) * .055 + plushDogGreeting * (.15 + Math.sin(time * 3.4) * .04));
+    rotate('PlushDog_Tail', 'y', motion * Math.sin(plushTailPhase) * (.20 + plushSniff * .12 + plushDogGreeting * .76));
+    rotate('PlushDog_Ear_L', 'x', plushSniff * .055 + motion * Math.sin(plushEarPhase) * (.03 + plushDogGreeting * .085));
+    rotate('PlushDog_Ear_R', 'x', plushSniff * .055 + motion * Math.sin(plushEarPhase + .85) * (.025 + plushDogGreeting * .070));
+    rotate('PlushDog_Ear_L', 'z', plushDogGreeting * -.085);
+    rotate('PlushDog_Ear_R', 'z', plushDogGreeting * .085);
+    // Swing the stubby left paw outward below the cheek so the greeting wave is clearly visible.
+    rotate('PlushDog_Arm_L', 'y', plushDogGreeting * -.52);
+    rotate('PlushDog_Arm_L', 'x', motion * Math.sin(time * 1.9 + .4) * .035 * (1 - plushDogGreeting) + plushDogGreeting * (-.30 + Math.sin(time * 7.4) * .20));
+    rotate('PlushDog_Arm_L', 'z', plushDogGreeting * (-.28 + Math.sin(time * 7.4) * .16));
+    rotate('PlushDog_Arm_R', 'y', plushDogGreeting * .26);
+    rotate('PlushDog_Arm_R', 'x', motion * Math.sin(time * 1.9 + 1.5) * .035 * (1 - plushDogGreeting) + plushDogGreeting * (-.22 - Math.sin(time * 7.4) * .14));
+    const plushBlink = reduced ? 0 : Math.exp(-Math.pow(((time + .9) % 5.6 - 5.0) / .105, 2));
+    blink('PlushDog_Eye_L', plushBlink); blink('PlushDog_Eye_R', plushBlink);
 
     // The rabbit tends a real flowerbed. A visitor makes her stop pouring,
     // look up, and lift her floppy ears; the can stays attached to her hand.
@@ -96,6 +131,8 @@ export function createActivity(root: Object3D, scene: Scene) {
       reduced, active, pivots: [...parts.keys()], waterVisible: drops.visible,
       dog: { activity: reduced ? 'still' : dogGreeting > .1 ? 'greeting' : sniff > .2 ? 'sniffing' : 'looking-around', sniff, greeting: dogGreeting,
         poses: pose(['Dog_Head','Dog_Tail','Dog_Ear_L','Dog_Arm_L','Dog_Eye_L']) },
+      plushDog: { activity: reduced ? 'still' : plushDogGreeting > .1 ? 'greeting' : plushSniff > .2 ? 'sniffing' : 'looking-around', sniff: plushSniff, greeting: plushDogGreeting,
+        poses: pose(['PlushDog_Body','PlushDog_Head','PlushDog_Tail','PlushDog_Ear_L','PlushDog_Arm_L','PlushDog_Eye_L']) },
       rabbit: { activity: reduced ? 'still' : rabbitGreeting > .1 ? 'greeting' : pour > .35 ? 'watering' : 'resting', pour, greeting: rabbitGreeting,
         poses: pose(['Rabbit_Head','Rabbit_Ear_L','Rabbit_WateringCan','Rabbit_Eye_L']) },
     }; },

@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "source": "public/island/island.glb",
-  "sourceSha256": "13733fe491550fe30c7735bafbe435e2a172c8d66b662a8e4c47d0385e84c1fc",
+  "sourceSha256": "ed9e3928b8d78e1ed9b8bdd96e69be64715f9980227ad76d0b9be2331fcd3a26",
   "packerSha256": "5dfea5384119ac44a05eb2e3aaccdf79a640d4ed471590989c6e6c5bbf1354bb",
   "file": "island.glb.bin",
-  "sourceBytes": 6084380,
-  "bytes": 2440711,
-  "packedBytes": 3758364,
-  "sha256": "6049a4617d43dcc4e636e49f28701a7070bb96ced1f1908542e52d9bb927bccb",
-  "packedSha256": "f392e4416e4642c37a4d49791b5f6b427f5ad857f3a0f0d9e4e51c09c68caf8c",
+  "sourceBytes": 7259396,
+  "bytes": 3019762,
+  "packedBytes": 4514160,
+  "sha256": "54f0807d8d84f98222bd8e4c048896a96c1b0a228ad795776008807425871467",
+  "packedSha256": "bf98745291b326b87dfbc5a2484952daa6fd0d5b796f48febfc4ff092e6acae8",
   "compression": "gzip",
   "extension": "EXT_meshopt_compression",
   "textureExtension": "EXT_texture_webp",
@@ -21,9 +21,9 @@
     "quantization": false,
     "reordered": false
   },
-  "nodes": 176,
-  "meshes": 108,
-  "materials": 43,
+  "nodes": 214,
+  "meshes": 126,
+  "materials": 46,
   "animations": [
     {
       "name": "Idle",
@@ -145,6 +145,42 @@
       "width": 256,
       "height": 256,
       "pixelsSha256": "9a7fdcc44c697d60dbf37b67883a7e019ddc986a3de4848c842c8485cb515e05",
+      "pixelsExact": true
+    },
+    {
+      "name": "Friend_PlushDog_velour_normal",
+      "sourceBytes": 208201,
+      "bytes": 158982,
+      "width": 256,
+      "height": 256,
+      "pixelsSha256": "0fed9415e10a6c6fcce8adbd41091c0689f7aed018dad63741d1d9e8c685850f",
+      "pixelsExact": true
+    },
+    {
+      "name": "Friend_PlushDog_velour_color",
+      "sourceBytes": 97626,
+      "bytes": 42394,
+      "width": 256,
+      "height": 256,
+      "pixelsSha256": "9d92fbbd6777589ebab44d4ed6da8b998f04b41919254c480169f836bd767833",
+      "pixelsExact": true
+    },
+    {
+      "name": "Friend_PlushDog_nylon_normal",
+      "sourceBytes": 140725,
+      "bytes": 92602,
+      "width": 256,
+      "height": 256,
+      "pixelsSha256": "21b43fda723ea9fdff986df7a72cb901fb916d2267f15915966a6e2c7cd16d65",
+      "pixelsExact": true
+    },
+    {
+      "name": "Friend_PlushDog_nylon_color",
+      "sourceBytes": 63159,
+      "bytes": 17056,
+      "width": 256,
+      "height": 256,
+      "pixelsSha256": "278e68a86b2b5edc8be4b953b5d8e08a2354ed579b24a4ca7ff778c4497a2a31",
       "pixelsExact": true
     },
     {

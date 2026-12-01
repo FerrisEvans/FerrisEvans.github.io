@@ -9,6 +9,7 @@ import { createNavigation } from './navigation';
 import { createAnimation } from './animation';
 import { createEffects } from './effects';
 import { createActivity } from './activity';
+import { createAmbient } from './ambient';
 import { createOutline } from './outline';
 import { createPicker } from './picking';
 import { createWayfinding } from './wayfinding';
@@ -102,6 +103,7 @@ export async function createIsland(host: HTMLElement, bytes: ArrayBuffer, invali
   const animation = createAnimation(model, clips);
   const effects = createEffects(model, scene, camera);
   const activity = createActivity(model, scene);
+  const garden = createAmbient(model, scene);
   const outline = createOutline(renderer, scene, camera);
   cleanupHooks.push(() => animation.dispose(), () => outline.dispose());
   const picker = createPicker(model, camera, host);
@@ -135,6 +137,7 @@ export async function createIsland(host: HTMLElement, bytes: ArrayBuffer, invali
       }
     }
     effects.theme(dark);
+    garden.theme(dark);
     outline.theme(dark);
     invalidate();
   }
@@ -156,6 +159,7 @@ export async function createIsland(host: HTMLElement, bytes: ArrayBuffer, invali
     render(time: number, dt: number, reduced: boolean) {
       if (disposed) return;
       navigation.update(dt); animation.update(time, dt, reduced); effects.update(time, dt, reduced); activity.update(time, dt, reduced);
+      garden.update(time, dt, reduced);
       outline.update(dt, reduced); outline.render();
     },
     get moving() { return navigation.moving; },
@@ -166,7 +170,7 @@ export async function createIsland(host: HTMLElement, bytes: ArrayBuffer, invali
       point.project(camera);
       return { x: (point.x + 1) / 2 * host.clientWidth, y: (1 - point.y) / 2 * host.clientHeight };
     },
-    metrics() { return { homeFrame: navigation.homeFrame, animation: animation.state(), poses: animation.poses(), effects: effects.state(), activity: activity.state(), outline: outline.state(), calls: outline.state().calls, triangles: outline.state().triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, dpr: renderer.getPixelRatio(), width: renderer.domElement.width, height: renderer.domElement.height }; },
+    metrics() { return { homeFrame: navigation.homeFrame, animation: animation.state(), poses: animation.poses(), effects: effects.state(), activity: activity.state(), ambient: garden.state(), outline: outline.state(), calls: outline.state().calls, triangles: outline.state().triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, dpr: renderer.getPixelRatio(), width: renderer.domElement.width, height: renderer.domElement.height }; },
     dispose,
 
   };

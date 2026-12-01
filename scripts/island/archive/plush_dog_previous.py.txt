@@ -1,0 +1,526 @@
+"""Archived: the previous PlushDog model (before the 2026-12 rebuild).
+
+Not executed by the build. To restore, replace everything in
+scripts/island/friends.py from `def _pd_srgb` to the end with this code
+(minus this docstring), and use in build_scene.py:
+    PLUSH_DOG=make_plush_dog(name='PlushDog',loc=(.18,-1.48,.45),scale=.86,yaw=.36)
+"""
+
+
+def _pd_srgb(hex_color):
+    return _fnp.array([int(hex_color[i:i+2], 16) / 255.0 for i in (1, 3, 5)], dtype=_fnp.float32)
+
+
+def _pd_sherpa_fields(size=256):
+    """Seamless multi-scale tumbled sherpa / terry-fleece height map."""
+    yy, xx = _fnp.mgrid[:size, :size] / size
+    rng = _fnp.random.default_rng(20261120)
+    height = _fnp.zeros((size, size), dtype=_fnp.float32)
+    for freq, amp, seed_phase in [(18, .40, 0.0), (32, .42, 1.7), (56, .28, 3.1)]:
+        wx = xx * freq + .28 * _fnp.sin(yy * math.tau * 6 + seed_phase) + .18 * _fnp.cos((xx + yy) * math.tau * 5)
+        wy = yy * freq + .28 * _fnp.cos(xx * math.tau * 6 - seed_phase) + .18 * _fnp.sin((xx - yy) * math.tau * 5)
+        ix = _fnp.floor(wx) % freq
+        iy = _fnp.floor(wy) % freq
+        fx = wx - _fnp.floor(wx) - .5
+        fy = wy - _fnp.floor(wy) - .5
+        jx = .26 * _fnp.sin(ix * 12.9898 + iy * 78.233 + seed_phase)
+        jy = .26 * _fnp.cos(ix * 39.3467 + iy * 11.135 - seed_phase)
+        d = _fnp.sqrt((fx - jx) ** 2 + (fy - jy) ** 2)
+        loop = _fnp.exp(-((d - .18) / .14) ** 2) * .72 + _fnp.exp(-(d / .24) ** 2) * .45
+        height += amp * loop
+    fine = rng.random((size, size)).astype(_fnp.float32)
+    fine = .44 * fine + .14 * (_fnp.roll(fine, 1, 0) + _fnp.roll(fine, -1, 0) + _fnp.roll(fine, 1, 1) + _fnp.roll(fine, -1, 1))
+    height += .26 * fine
+    return (height - height.min()) / (height.max() - height.min() + 1e-6)
+
+
+def _pd_fur_material():
+    """Tactile charcoal-black fuzzy terry/sherpa plush readable in daylight & night."""
+    key = 'Friend_PlushDog_sherpa_fur'
+    if key in MATS:
+        return key
+    h = _pd_sherpa_fields(256)
+    strength = 2.25
+    dx = (_fnp.roll(h, -1, 1) - _fnp.roll(h, 1, 1)) * strength
+    dy = (_fnp.roll(h, -1, 0) - _fnp.roll(h, 1, 0)) * strength
+    normals = _fnp.stack((-dx, -dy, _fnp.ones_like(dx)), -1)
+    normals /= _fnp.linalg.norm(normals, axis=-1, keepdims=True)
+    n_rgba = _fnp.ones((256, 256, 4), dtype=_fnp.float32)
+    n_rgba[:, :, :3] = normals * .5 + .5
+    n_img = _f_image('Friend_PlushDog_sherpa_normal', n_rgba, True)
+
+    # glTF exports 8-bit image buffers directly; author normalized sRGB [0..1] like _f_cloth_color.
+    c_rgba = _fnp.ones((256, 256, 4), dtype=_fnp.float32)
+    crevice = _pd_srgb('#16181D')
+    tip = _pd_srgb('#32353E')
+    t = (h ** 1.12)[:, :, None]
+    c_rgba[:, :, :3] = _fnp.clip(crevice[None, None, :] * (1 - t) + tip[None, None, :] * t, 0, 1)
+    c_img = _f_image('Friend_PlushDog_sherpa_color', c_rgba, False)
+
+    mat = bpy.data.materials.new(key)
+    mat.use_nodes = True
+    mat.diffuse_color = (*rgb('#24272E'), 1)
+    bsdf = mat.node_tree.nodes['Principled BSDF']
+    bsdf.inputs['Roughness'].default_value = .93
+    bsdf.inputs['Specular IOR Level'].default_value = .18
+
+    tex_c = mat.node_tree.nodes.new('ShaderNodeTexImage')
+    tex_c.name = 'Exportable sherpa base color'
+    tex_c.image = c_img
+    mat.node_tree.links.new(tex_c.outputs['Color'], bsdf.inputs['Base Color'])
+
+    tex_n = mat.node_tree.nodes.new('ShaderNodeTexImage')
+    tex_n.name = 'Exportable sherpa normal'
+    tex_n.image = n_img
+    nmap = mat.node_tree.nodes.new('ShaderNodeNormalMap')
+    nmap.inputs['Strength'].default_value = .72
+    mat.node_tree.links.new(tex_n.outputs['Color'], nmap.inputs['Color'])
+    mat.node_tree.links.new(nmap.outputs['Normal'], bsdf.inputs['Normal'])
+    MATS[key] = mat
+    return key
+
+
+def _pd_nose_material():
+    """Smooth matte-satin woven black nylon/taffeta cloth cap for the big snout."""
+    key = 'Friend_PlushDog_taffeta_nose'
+    if key in MATS:
+        return key
+    size = 256
+    yy, xx = _fnp.mgrid[:size, :size] / size
+    weave = .18 * _fnp.sin(xx * math.tau * 112) + .18 * _fnp.sin(yy * math.tau * 112)
+    crinkle = (
+        .16 * _fnp.sin(xx * math.tau * 4 + .7 * _fnp.cos(yy * math.tau * 3))
+        + .12 * _fnp.cos(yy * math.tau * 5 - .6 * _fnp.sin(xx * math.tau * 4))
+    )
+    h = weave + crinkle
+    dx = (_fnp.roll(h, -1, 1) - _fnp.roll(h, 1, 1)) * .65
+    dy = (_fnp.roll(h, -1, 0) - _fnp.roll(h, 1, 0)) * .65
+    normals = _fnp.stack((-dx, -dy, _fnp.ones_like(dx)), -1)
+    normals /= _fnp.linalg.norm(normals, axis=-1, keepdims=True)
+    n_rgba = _fnp.ones((size, size, 4), dtype=_fnp.float32)
+    n_rgba[:, :, :3] = normals * .5 + .5
+    n_img = _f_image('Friend_PlushDog_taffeta_normal', n_rgba, True)
+
+    c_rgba = _fnp.ones((size, size, 4), dtype=_fnp.float32)
+    base = _pd_srgb('#262830')
+    val = .94 + .09 * (.5 + .5 * _fnp.sin(xx * math.tau * 112) * _fnp.sin(yy * math.tau * 112)) + .03 * crinkle
+    c_rgba[:, :, :3] = _fnp.clip(base[None, None, :] * val[:, :, None], 0, 1)
+    c_img = _f_image('Friend_PlushDog_taffeta_color', c_rgba, False)
+
+    mat = bpy.data.materials.new(key)
+    mat.use_nodes = True
+    mat.diffuse_color = (*rgb('#262830'), 1)
+    bsdf = mat.node_tree.nodes['Principled BSDF']
+    bsdf.inputs['Roughness'].default_value = .68
+    bsdf.inputs['Specular IOR Level'].default_value = .26
+
+    tex_c = mat.node_tree.nodes.new('ShaderNodeTexImage')
+    tex_c.name = 'Exportable taffeta base color'
+    tex_c.image = c_img
+    mat.node_tree.links.new(tex_c.outputs['Color'], bsdf.inputs['Base Color'])
+
+    tex_n = mat.node_tree.nodes.new('ShaderNodeTexImage')
+    tex_n.name = 'Exportable taffeta normal'
+    tex_n.image = n_img
+    nmap = mat.node_tree.nodes.new('ShaderNodeNormalMap')
+    nmap.inputs['Strength'].default_value = .22
+    mat.node_tree.links.new(tex_n.outputs['Color'], nmap.inputs['Color'])
+    mat.node_tree.links.new(nmap.outputs['Normal'], bsdf.inputs['Normal'])
+    MATS[key] = mat
+    return key
+
+
+def _pd_eye_material():
+    """Glossy plush safety eye: large deep jet-black pupil, rich chestnut-brown
+    translucent iris rim, and crisp baked catchlights for WebGL & Cycles."""
+    key = 'Friend_PlushDog_safety_eye'
+    if key in MATS:
+        return key
+    size = 256
+    yy, xx = _fnp.mgrid[:size, :size] / (size - 1) * 2 - 1
+    r = _fnp.sqrt(xx * xx + yy * yy)
+    ang = _fnp.arctan2(yy, xx)
+
+    pupil = _pd_srgb('#101217')
+    iris_warm = _pd_srgb('#613B26')
+    iris_deep = _pd_srgb('#3B2316')
+    limbal = _pd_srgb('#19110C')
+
+    glow = .84 + .32 * _fnp.clip(-yy * .75 + .20, 0.0, 1.0)
+    fibers = .96 + .04 * _fnp.sin(ang * 42 + r * 12)
+    iris_t = _fnp.clip((r - .74) / .19, 0, 1)
+    iris_col = (iris_warm * (1 - .60 * iris_t[:, :, None]) + iris_deep * (.60 * iris_t[:, :, None])) * glow[:, :, None] * fibers[:, :, None]
+
+    pupil_mask = .5 - .5 * _fnp.tanh((r - .74) / .020)
+    outer_dark = .5 + .5 * _fnp.tanh((r - .93) / .026)
+
+    col = iris_col * (1 - pupil_mask[:, :, None]) + pupil[None, None, :] * pupil_mask[:, :, None]
+    col = col * (1 - outer_dark[:, :, None]) + limbal[None, None, :] * outer_dark[:, :, None]
+
+    shine_col = _pd_srgb('#FFF6E3')
+    for cx, cy, rx, ry, op in [(-.25, .35, .120, .140, .92), (.27, -.25, .048, .056, .48)]:
+        d = _fnp.sqrt(((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2)
+        m = (.5 - .5 * _fnp.tanh((d - .86) / .14)) * op
+        col = col * (1 - m[:, :, None]) + shine_col[None, None, :] * m[:, :, None]
+
+    rgba = _fnp.ones((size, size, 4), dtype=_fnp.float32)
+    rgba[:, :, :3] = _fnp.clip(col, 0, 1)
+    img = _f_image('Friend_PlushDog_safety_eye_color', rgba, False)
+
+    mat = bpy.data.materials.new(key)
+    mat.use_nodes = True
+    mat.diffuse_color = (*rgb('#3B2316'), 1)
+    bsdf = mat.node_tree.nodes['Principled BSDF']
+    bsdf.inputs['Roughness'].default_value = .24
+    bsdf.inputs['Specular IOR Level'].default_value = .32
+    bsdf.inputs['Coat Weight'].default_value = .14
+    bsdf.inputs['Coat Roughness'].default_value = .12
+    tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
+    tex.image = img
+    mat.node_tree.links.new(tex.outputs['Color'], bsdf.inputs['Base Color'])
+    MATS[key] = mat
+    return key
+
+
+def _pd_weld_and_scale_uv(obj, uv_scale=1.7, merge_dist=1e-5):
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=merge_dist)
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    bm.to_mesh(obj.data)
+    bm.free()
+    for poly in obj.data.polygons:
+        poly.use_smooth = True
+        if poly.material_index == 0:
+            for li in poly.loop_indices:
+                obj.data.uv_layers.active.data[li].uv *= uv_scale
+    obj.data.update()
+    obj['cloth_construction'] = 'Welded closed plush shell; tumbled sherpa pile'
+    return obj
+
+
+def _pd_sweep(name, stations, mat, parent, sides=28, steps=5, ref_axis=(0, 1, 0), uv_scale=1.6):
+    """Gimbal-free parallel-transport Catmull-Rom tube sweep."""
+    pts = []
+    for k in range(len(stations) - 1):
+        a = _fnp.array(stations[max(0, k - 1)], dtype=float)
+        b = _fnp.array(stations[k], dtype=float)
+        c = _fnp.array(stations[k + 1], dtype=float)
+        d = _fnp.array(stations[min(len(stations) - 1, k + 2)], dtype=float)
+        for n in range(steps):
+            t = n / steps
+            pts.append(.5 * ((2 * b) + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t * t * t))
+    pts.append(_fnp.array(stations[-1], dtype=float))
+
+    verts, faces, uv = [], [], []
+    ref = _FVector(ref_axis).normalized()
+    prev_side = None
+    for j, row in enumerate(pts):
+        centre = _FVector(row[:3])
+        p_prev = _FVector(pts[max(0, j - 1)][:3])
+        p_next = _FVector(pts[min(len(pts) - 1, j + 1)][:3])
+        tangent = p_next - p_prev
+        tangent = _FVector((0, 0, 1)) if tangent.length < 1e-6 else tangent.normalized()
+        if prev_side is None:
+            cand = tangent.cross(ref)
+            if cand.length < 1e-4:
+                cand = tangent.cross(_FVector((1, 0, 0)))
+            side = cand.normalized()
+        else:
+            side = prev_side - tangent * prev_side.dot(tangent)
+            if side.length < 1e-4:
+                side = tangent.cross(ref)
+            side.normalize()
+        prev_side = side
+        up = side.cross(tangent).normalized()
+        rs = float(row[3])
+        ru = float(row[4])
+        for i in range(sides + 1):
+            ang = math.tau * i / sides
+            v = centre + side * (math.cos(ang) * rs) + up * (math.sin(ang) * ru)
+            verts.append(tuple(v))
+            uv.append((3 * i / sides, 2 * j / max(1, len(pts) - 1)))
+    for j in range(len(pts) - 1):
+        for i in range(sides):
+            a = j * (sides + 1) + i
+            faces.append((a, a + sides + 1, a + sides + 2, a + 1))
+    obj = _f_mesh(name, verts, faces, uv, mat, parent)
+    return _pd_weld_and_scale_uv(obj, uv_scale=uv_scale)
+
+
+def _pd_head_and_snout(name, mats, parent):
+    """Unified C-infinity smooth plush skull & muzzle bridge flowing seamlessly into
+    a plump matte-satin nylon snout cap, with generous fuzzy plush spacing ahead of
+    the eyes and no harsh suture line."""
+    n_rows = 80
+    rows = []
+    seam_row = 0
+    best_seam_err = 999.0
+    for j in range(n_rows):
+        th = math.pi * (j + .65) / (n_rows + .30)
+        c, s = math.cos(th), math.sin(th)
+        sy = -.300 + .755 * c
+        zc = 1.762 + .078 * c + .026 * math.exp(-((c - .30) / .55) ** 2)
+        crown_swell = .092 * math.exp(-((c - .26) / .52) ** 2)
+        muzzle_taper = -.058 * (.5 - .5 * math.tanh((c + .14) / .36))
+        nose_blunt = .042 * (.5 - .5 * math.tanh((c + .64) / .24))
+        wx = .412 + crown_swell + muzzle_taper + nose_blunt
+        wz = .324 + crown_swell * .72 + muzzle_taper * .72 + nose_blunt * .78
+        rows.append((sy, zc, s * wx, s * wz))
+        if abs(sy - (-.665)) < best_seam_err:
+            best_seam_err = abs(sy - (-.665))
+            seam_row = j
+
+    seg = 72
+    verts, uv, faces = [], [], []
+
+    for j, (sy, zc, rx, rz) in enumerate(rows):
+        ds = (j - seam_row) / 5.0
+        th = math.pi * (j + .65) / (n_rows + .30)
+        pole_fade = math.sin(th) ** 2
+        rx = max(.002, float(rx))
+        rz = max(.002, float(rz))
+        for i in range(seg + 1):
+            a = math.tau * i / seg
+            ca, sa = math.cos(a), math.sin(a)
+
+            seam_tilt = -.014 * sa * math.exp(-(ds / 2.6) ** 2) * pole_fade
+            y = sy + seam_tilt
+
+            cheek = .020 * math.exp(-((sy + .20) / .24) ** 2) * math.exp(-((sa + .26) / .56) ** 2) * pole_fade
+            nose_smooth = .5 + .5 * math.tanh(ds / .8)
+            blunt = .005 * (-math.cos(4 * a)) * nose_smooth * pole_fade
+
+            # Soft plush socket indentation around the safety eye (positioned rearward near ear)
+            eye_y_w = math.exp(-((sy + .195) / .100) ** 2)
+            eye_a_w = math.exp(-((abs(ca) - .89) / .22) ** 2) * math.exp(-((sa - .24) / .28) ** 2)
+            socket = -.018 * eye_y_w * eye_a_w * pole_fade
+
+            # Very subtle cloth softness on the nose cap without any visible suture line or pinch
+            pleat_env = math.exp(-((ds - .55) / .85) ** 2) * (.5 + .5 * math.tanh(ds / .30)) * pole_fade
+            pleat_wave = .55 * math.cos(a * 11 + .3) + .45 * math.sin(a * 16 - .5)
+            gather = .0018 * pleat_wave * pleat_env
+
+            r_x = max(.002, rx + cheek + blunt + socket + gather)
+            r_z = max(.002, rz + cheek * .50 + blunt * .75 + socket * .85 + gather)
+
+            verts.append((r_x * ca, y, zc + r_z * sa))
+            uv.append((i / seg * 3.5, j / (len(rows) - 1) * 2.6))
+
+    rear_pole_idx = len(verts)
+    verts.append((0.0, .455, 1.845))
+    uv.append((.5, 0.0))
+    front_pole_idx = len(verts)
+    verts.append((0.0, -1.055, 1.684))
+    uv.append((.5, 2.6))
+
+    for i in range(seg):
+        faces.append((rear_pole_idx, i + 1, i))
+    for j in range(len(rows) - 1):
+        for i in range(seg):
+            a = j * (seg + 1) + i
+            faces.append((a, a + 1, a + seg + 2, a + seg + 1))
+    last_ring = (len(rows) - 1) * (seg + 1)
+    for i in range(seg):
+        faces.append((last_ring + i, last_ring + i + 1, front_pole_idx))
+
+    obj = _f_mesh(name + '_HeadCloth', verts, faces, uv, mats['fur'], parent)
+    obj.data.materials.append(MATS[mats['nose']])
+
+    for poly in obj.data.polygons:
+        if front_pole_idx in poly.vertices or min(vi // (seg + 1) for vi in poly.vertices if vi < rear_pole_idx) >= seam_row:
+            poly.material_index = 1
+            for li in poly.loop_indices:
+                co = obj.data.vertices[obj.data.loops[li].vertex_index].co
+                obj.data.uv_layers.active.data[li].uv = (co.x / .75 + .5, (co.z - 1.40) / .75)
+
+    _pd_weld_and_scale_uv(obj, uv_scale=2.0, merge_dist=1e-6)
+    return obj
+
+
+def _pd_eye(name, side, sign, head_surface, mats, parent):
+    """3D convex safety eye seated well behind the nose cap on the plush skull cheek,
+    leaving a clear fuzzy muzzle bridge between eye and nose from every angle."""
+    target = _FVector((sign * .352, -.195, 1.926))
+    out_dir = _FVector((sign * .56, -.82, .11)).normalized()
+    hit, contact, normal, _ = head_surface.ray_cast(target + out_dir * .7, -out_dir)
+    assert hit, 'The plush dog safety eye must attach to the head surface'
+
+    look = (normal.normalized() * .40 + out_dir * .60).normalized()
+    across = _FVector((0, 0, 1)).cross(look).normalized()
+    up = look.cross(across).normalized()
+
+    pivot = group(name + '_Eye_' + side, tuple(contact + look * .005), parent)
+    eye_radius = .105
+
+    crescent_dir = (across * (-sign * .58) - up * .58 + _FVector((0, 1, 0)) * .56)
+    crescent_dir = (crescent_dir - look * crescent_dir.dot(look)).normalized()
+    felt_center = contact + crescent_dir * (eye_radius * .095)
+    s_seg, s_rings = 28, 6
+    s_verts, s_uv, s_faces = [], [], []
+    for r_i in range(s_rings + 1):
+        th = (math.pi * .5) * r_i / s_rings
+        rad = math.sin(th)
+        for i in range(s_seg + 1):
+            ang = math.tau * i / s_seg
+            u, v = rad * math.cos(ang), rad * math.sin(ang)
+            rim_pt = felt_center + across * (u * eye_radius * .90) + up * (v * eye_radius * .90)
+            found, skin, _, _ = head_surface.ray_cast(rim_pt + look * .3, -look)
+            base_pt = skin if found else rim_pt
+            pt = base_pt + look * (.0009 + math.cos(th) * eye_radius * .09)
+            s_verts.append(tuple(pt))
+            s_uv.append(((u + 1) / 2, (v + 1) / 2))
+    for r_i in range(s_rings):
+        for i in range(s_seg):
+            a = r_i * (s_seg + 1) + i
+            s_faces.append((a, a + s_seg + 1, a + s_seg + 2, a + 1))
+    felt = _f_mesh(name + '_EyeFelt_' + side, s_verts, s_faces, s_uv, mats['sclera'], pivot)
+    _pd_weld_and_scale_uv(felt, uv_scale=1.0)
+
+    uv_right = (_FVector((1, 0, 0)) - look * look.x).normalized()
+    uv_up = look.cross(uv_right).normalized()
+    if uv_up.z < 0:
+        uv_up = -uv_up
+
+    e_seg, e_rings = 36, 18
+    e_verts, e_uv, e_faces = [], [], []
+    for r_i in range(e_rings + 1):
+        th = (math.pi * .52) * r_i / e_rings
+        rad = math.sin(th)
+        for i in range(e_seg + 1):
+            ang = math.tau * i / e_seg
+            u, v = rad * math.cos(ang), rad * math.sin(ang)
+            offset_3d = across * (u * eye_radius) + up * (v * eye_radius * 1.04)
+            plane_pt = contact + offset_3d
+            found, skin, _, _ = head_surface.ray_cast(plane_pt + look * .3, -look)
+            base_pt = skin if found else plane_pt
+            dome_h = math.cos(th) * eye_radius * .52
+            rim_seat = rad ** 3
+            pure_dome = (contact + look * .004) + offset_3d + look * dome_h
+            seated_dome = base_pt + look * (.0020 + dome_h)
+            pt = pure_dome * (1 - .78 * rim_seat) + seated_dome * (.78 * rim_seat)
+            e_verts.append(tuple(pt))
+            du = offset_3d.dot(uv_right) / eye_radius
+            dv = offset_3d.dot(uv_up) / (eye_radius * 1.04)
+            e_uv.append(((du * .95 + 1) / 2, (dv * .95 + 1) / 2))
+    for r_i in range(e_rings):
+        for i in range(e_seg):
+            a = r_i * (e_seg + 1) + i
+            e_faces.append((a, a + e_seg + 1, a + e_seg + 2, a + 1))
+    dome_obj = _f_mesh(name + '_GlassEye_' + side, e_verts, e_faces, e_uv, mats['eye'], pivot)
+    _pd_weld_and_scale_uv(dome_obj, uv_scale=1.0)
+    return pivot
+
+
+def _pd_ear(name, side, sign, mats, parent):
+    """Broad, soft-padded teardrop plush flap draping flush from the rear-upper skull
+    snugly behind the eye down past the jawline."""
+    ear = group(name + '_Ear_' + side, (sign * .335, .145, 2.040), parent)
+    stations = [
+        (sign * .285,  .160, 2.065, .000, .000),
+        (sign * .325,  .155, 2.052, .034, .084),
+        (sign * .405,  .145, 2.002, .052, .134),
+        (sign * .478,  .132, 1.890, .062, .174),
+        (sign * .510,  .115, 1.740, .066, .198),
+        (sign * .502,  .098, 1.585, .064, .198),
+        (sign * .474,  .084, 1.465, .056, .168),
+        (sign * .442,  .076, 1.392, .038, .108),
+        (sign * .422,  .072, 1.360, .018, .048),
+        (sign * .414,  .070, 1.350, .000, .000),
+    ]
+    ear_obj = _pd_sweep(name + '_EarCloth_' + side, stations, mats['fur'], ear,
+                        sides=32, steps=5, ref_axis=(0, -1, 0), uv_scale=1.85)
+    for v in ear_obj.data.vertices:
+        dy = v.co.y - .110
+        dz = (v.co.z - 1.74) / .34
+        cup = -.034 * (dy / .20) ** 2 * max(0.0, 1.0 - .45 * dz * dz)
+        v.co.x += sign * cup
+    ear_obj.data.update()
+    return ear
+
+
+def make_plush_dog(name='PlushDog', loc=(0, 0, 0), scale=1, parent=None, yaw=0):
+    """Faithful 3D recreation of Ferris's beloved black plush dog toy."""
+    mats = {
+        'fur': _pd_fur_material(),
+        'nose': _pd_nose_material(),
+        'eye': _pd_eye_material(),
+        'sclera': _f_mat('PlushDog_eye_felt', '#E5DEC9', .88),
+    }
+    root = group(name)
+    body = group(name + '_Body', (0, 0, .78), root)
+
+    # Soft, slender, lightly-stuffed plush torso with cozy organic taper
+    torso_stations = [
+        (0,  .034,  .25, .000, .000),
+        (0,  .034,  .29, .150, .126),
+        (0,  .030,  .43, .222, .178),
+        (0,  .018,  .68, .206, .164),
+        (0,  .004,  .94, .188, .150),
+        (0, -.006, 1.18, .174, .138),
+        (0, -.014, 1.38, .162, .128),
+        (0, -.018, 1.51, .148, .118),
+        (0, -.018, 1.57, .000, .000),
+    ]
+    _pd_sweep(name + '_Torso', torso_stations, mats['fur'], body,
+              sides=32, steps=5, ref_axis=(0, -1, 0), uv_scale=1.75)
+
+    for side, sign in [('L', -1), ('R', 1)]:
+        # Cute stubby rounded front paws tucked right beneath the jaw/neck
+        arm = group(name + '_Arm_' + side, (sign * .168, -.055, 1.32), body)
+        arm_stations = [
+            (sign * .128, -.020, 1.355, .000, .000),
+            (sign * .138, -.032, 1.345, .060, .056),
+            (sign * .186, -.115, 1.295, .090, .082),
+            (sign * .218, -.210, 1.240, .098, .090),
+            (sign * .224, -.278, 1.205, .086, .078),
+            (sign * .222, -.315, 1.186, .052, .046),
+            (sign * .220, -.328, 1.180, .000, .000),
+        ]
+        _pd_sweep(name + '_ArmCloth_' + side, arm_stations, mats['fur'], arm,
+                  sides=24, steps=4, ref_axis=(0, 0, 1), uv_scale=1.45)
+
+        # Floppy splayed hind legs curving forward into soft flat-soled puppy feet
+        leg = group(name + '_Leg_' + side, (sign * .130, .022, .39), body)
+        leg_stations = [
+            (sign * .104,  .035, .480, .000, .000),
+            (sign * .110,  .032, .462, .088, .084),
+            (sign * .148,  .018, .330, .100, .096),
+            (sign * .184, -.012, .190, .106, .100),
+            (sign * .218, -.072, .098, .110, .090),
+            (sign * .256, -.185, .074, .114, .072),
+            (sign * .284, -.295, .070, .108, .068),
+            (sign * .296, -.368, .068, .078, .052),
+            (sign * .300, -.398, .066, .000, .000),
+        ]
+        leg_obj = _pd_sweep(name + '_LegCloth_' + side, leg_stations, mats['fur'], leg,
+                            sides=26, steps=5, ref_axis=(1, 0, 0), uv_scale=1.55)
+        for v in leg_obj.data.vertices:
+            if v.co.z < .002:
+                v.co.z = .002
+
+    # Compact, cozy sewn plush tail retained for warm wagging greetings
+    tail = group(name + '_Tail', (0, .172, .58), body)
+    tail_stations = [
+        (0,    .155, .58, .000, .000),
+        (0,    .164, .58, .042, .042),
+        (.010, .250, .59, .052, .050),
+        (.014, .328, .64, .048, .046),
+        (.008, .370, .69, .032, .030),
+        (0,    .382, .71, .000, .000),
+    ]
+    _pd_sweep(name + '_TailCloth', tail_stations, mats['fur'], tail,
+              sides=20, steps=4, ref_axis=(0, 0, 1), uv_scale=1.4)
+
+    head = group(name + '_Head', (0, -.02, 1.46), body)
+    face = _pd_head_and_snout(name, mats, head)
+    _pd_eye(name, 'L', -1, face, mats, head)
+    _pd_eye(name, 'R',  1, face, mats, head)
+    _pd_ear(name, 'L', -1, mats, head)
+    _pd_ear(name, 'R',  1, mats, head)
+
+    out = _f_finish_root(root, loc, scale, parent, 'plush_dog', 2.195)
+    if yaw:
+        out.rotation_euler = (0, 0, yaw)
+    return out

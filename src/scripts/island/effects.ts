@@ -53,6 +53,8 @@ export function createEffects(root: Object3D, scene: Scene, camera: Camera) {
   const lamp = new PointLight('#ffe3a0', 0, 2.8, 2);
   lamp.position.copy(at('Desk_LightAnchor', 'Desk_Lamp')).add(new Vector3(0,.08,0)); scene.add(lamp);
   let dark = false;
+  const idleFlow = .45;
+  let swayPhase = 0, nodPhase = 0;
   const bulbMaterial = (name: string) => new MeshStandardMaterial({
     name, color: '#fff1cf', roughness: .5, emissive: '#ffd596', emissiveIntensity: .05,
   });
@@ -70,12 +72,17 @@ export function createEffects(root: Object3D, scene: Scene, camera: Camera) {
   const deskBulb = new Mesh(noteHead, deskBulbMaterial);
   deskBulb.name = 'Desk_Bulb'; deskBulb.scale.setScalar(.045); deskBulb.position.copy(lamp.position).add(new Vector3(0,-.06,0)); scene.add(deskBulb);
 
+  function lanterns(time: number) {
+    gardenLights.forEach((fixture, i) => {
+      // Two incommensurate waves give a candle-like, never-repeating flicker.
+      const flicker = reduced ? 1 : 1 + .06 * Math.sin(time * 7.3 + i * 2.1) + .035 * Math.sin(time * 17.9 + i);
+      fixture.light.intensity = dark ? 7.5 * flicker : 0;
+      fixture.material.emissiveIntensity = dark ? 2 * flicker : .05;
+    });
+  }
   function theme(value: boolean) {
     dark = value;
-    for (const fixture of gardenLights) {
-      fixture.light.intensity = value ? 7.5 : 0;
-      fixture.material.emissiveIntensity = value ? 2 : .05;
-    }
+    lanterns(0);
     deskBulbMaterial.emissiveIntensity = value ? 1.8 : .05;
   }
 
@@ -88,14 +95,23 @@ export function createEffects(root: Object3D, scene: Scene, camera: Camera) {
     // corner into the shelf. Lift slightly while drawing it forward.
     move('Library_FeatureBook', 'y', library * .008);
     rotate('Library_FeatureBook', 'z', library * -.075);
-    rotate('Desk_Page', 'z', reduced ? 0 : desk * (.7 + .35 * Math.sin(time * 2.2)));
+    // Between visits a passing breeze lifts the loose page corner now and then.
+    const breeze = reduced ? 0 : Math.max(0, Math.sin(time * .45)) ** 6 * (.1 + .04 * Math.sin(time * 5.3));
+    rotate('Desk_Page', 'z', reduced ? 0 : desk * (.7 + .35 * Math.sin(time * 2.2)) + (1 - desk) * breeze);
     lamp.intensity = desk * 2.4 + (dark ? 1.2 : 0);
+    // A slow idle breeze, then a livelier rustle when a visitor arrives. The
+    // speed-up is integrated per frame: sin(time * changingFrequency) would
+    // jump by time * Δfrequency radians each frame and make the leaves convulse.
+    if (!reduced) { swayPhase += dt * (1.1 + plants * 1.9); nodPhase += dt * (.8 + plants * 1.3); }
     for (const [i, name] of ['Plants_Monstera_Foliage', 'Plants_Sansevieria_Foliage', 'Plants_Pothos_Foliage'].entries()) {
-      rotate(name, 'z', reduced ? 0 : plants * Math.sin(time * 3 + i) * .035);
-      rotate(name, 'x', reduced ? 0 : plants * Math.cos(time * 2.1 + i) * .02);
+      const wind = .006 + plants * .029;
+      rotate(name, 'z', reduced ? 0 : wind * (Math.sin(swayPhase + i) + .3 * Math.sin(time * 3.7 + i * 2)));
+      rotate(name, 'x', reduced ? 0 : wind * .6 * Math.cos(nodPhase + i));
     }
+    lanterns(time);
     rotate('Radio', 'z', reduced ? 0 : radio * Math.sin(time * 8) * .035);
-    fountain.update(time, strength.categories, reduced);
+    // The fountain always trickles; hovering opens it to full flow.
+    fountain.update(time, Math.max(strength.categories, idleFlow), reduced);
     notes.visible = !reduced && radio > .008;
     if (notes.visible) symbols.forEach((note, i) => {
       const t = (time * .6 + i / 3) % 1;

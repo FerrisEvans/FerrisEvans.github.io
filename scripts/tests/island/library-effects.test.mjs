@@ -95,3 +95,35 @@ test('night garden lights follow authored anchors and preserve desk hover', asyn
   effects.hover(null); effects.theme(false); effects.update(0, 0, false);
   assert.deepEqual(effects.state().gardenLights.map(light => light.intensity), [0, 0]);
 });
+
+test('potted foliage speeds up smoothly on hover even after the page has been open a long time', t => {
+  const root = new Group(), scene = new Scene();
+  const names = ['Plants_Monstera_Foliage', 'Plants_Sansevieria_Foliage', 'Plants_Pothos_Foliage'];
+  for (const name of names) { const leaves = new Group(); leaves.name = name; root.add(leaves); }
+  scene.add(root);
+  const effects = createEffects(root, scene, new PerspectiveCamera());
+  t.after(() => {
+    const resources = new Set();
+    scene.traverse(object => {
+      if (object.geometry) resources.add(object.geometry);
+      for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+        if (material) resources.add(material);
+      }
+    });
+    for (const resource of resources) resource.dispose();
+  });
+  // Ten minutes in: a phase of time * frequency would jump by ~time * Δfrequency per frame.
+  let time = 600, largest = 0, moved = 0;
+  const leaves = root.getObjectByName(names[0]);
+  for (const target of [null, 'tags', null]) {
+    effects.hover(target);
+    for (let frame = 0; frame < 120; frame++) {
+      const before = leaves.rotation.z;
+      time += 1 / 60; effects.update(time, 1 / 60, false);
+      if (frame) largest = Math.max(largest, Math.abs(leaves.rotation.z - before));
+      moved = Math.max(moved, Math.abs(leaves.rotation.z));
+    }
+  }
+  assert(moved > .02, 'hover still produces a visible rustle');
+  assert(largest < .01, `foliage must not jump between frames (${largest.toFixed(4)} rad)`);
+});

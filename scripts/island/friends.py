@@ -2,6 +2,7 @@
 
 Execute after geometry.py in the scene authoring namespace. Public factories:
     make_dog(name='Dog', loc=(0, 0, 0), scale=1, parent=None)
+    make_plush_dog(name='PlushDog', loc=(0, 0, 0), scale=1, parent=None)
     make_rabbit(name='Rabbit', loc=(0, 0, 0), scale=1, parent=None)
 Both return a root Empty, with soles at local Z=0 and front towards -Y.
 The Body, Head, Ear_L/R, Arm_L/R, Leg_L/R and Tail Empties remain separate
@@ -10,7 +11,7 @@ All cloth detail uses packed, glTF-compatible base-color/normal images. No hair
 systems, Blender-only procedural shaders, external textures or runtime fur.
 """
 import numpy as _fnp
-from mathutils import Vector as _FVector
+from mathutils import Matrix as _FMatrix, Vector as _FVector
 
 
 def _f_image(name, pixels, non_color=False):
@@ -699,3 +700,390 @@ def make_rabbit(name='Rabbit', loc=(0, 0, 0), scale=1, parent=None):
             for vertex in obj.data.vertices:
                 vertex.co.z += .002 - lowest
     return _f_finish_root(root,loc,scale,parent,'rabbit',2.33)
+
+
+def _pd_srgb(hex_color):
+    return _fnp.array([int(hex_color[i:i+2], 16) / 255.0 for i in (1, 3, 5)], dtype=_fnp.float32)
+
+
+def _pd_band_noise(size, seed, period):
+    """Tileable smooth noise: white noise low-passed in frequency space, normalised to [0, 1]."""
+    rng = _fnp.random.default_rng(seed)
+    white = rng.standard_normal((size, size))
+    fy = _fnp.fft.fftfreq(size)[:, None]
+    fx = _fnp.fft.fftfreq(size)[None, :]
+    sigma = 1.0 / max(1.0, period)
+    field = _fnp.real(_fnp.fft.ifft2(_fnp.fft.fft2(white) * _fnp.exp(-(fx * fx + fy * fy) / (2 * sigma * sigma))))
+    return (field - field.min()) / (field.max() - field.min() + 1e-9)
+
+
+def _pd_normal_image(name, height, strength):
+    dx = (_fnp.roll(height, -1, 1) - _fnp.roll(height, 1, 1)) * strength
+    dy = (_fnp.roll(height, -1, 0) - _fnp.roll(height, 1, 0)) * strength
+    normals = _fnp.stack((-dx, -dy, _fnp.ones_like(dx)), -1)
+    normals /= _fnp.linalg.norm(normals, axis=-1, keepdims=True)
+    rgba = _fnp.ones(height.shape + (4,), dtype=_fnp.float32)
+    rgba[:, :, :3] = normals * .5 + .5
+    return _f_image(name, rgba, True)
+
+
+def _pd_textured_material(key, swatch, color_image, normal_image, normal_strength, roughness, specular,
+                          sheen=None, coat=0.0):
+    mat = bpy.data.materials.new(key)
+    mat.use_nodes = True
+    mat.diffuse_color = (*rgb(swatch), 1)
+    bsdf = mat.node_tree.nodes['Principled BSDF']
+    bsdf.inputs['Roughness'].default_value = roughness
+    bsdf.inputs['Specular IOR Level'].default_value = specular
+    if sheen:
+        weight, tint, sheen_roughness = sheen
+        bsdf.inputs['Sheen Weight'].default_value = weight
+        bsdf.inputs['Sheen Tint'].default_value = (*rgb(tint), 1)
+        bsdf.inputs['Sheen Roughness'].default_value = sheen_roughness
+    if coat:
+        bsdf.inputs['Coat Weight'].default_value = coat
+        bsdf.inputs['Coat Roughness'].default_value = .08
+    color = mat.node_tree.nodes.new('ShaderNodeTexImage')
+    color.image = color_image
+    mat.node_tree.links.new(color.outputs['Color'], bsdf.inputs['Base Color'])
+    if normal_image is not None:
+        tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
+        tex.image = normal_image
+        nmap = mat.node_tree.nodes.new('ShaderNodeNormalMap')
+        nmap.inputs['Strength'].default_value = normal_strength
+        mat.node_tree.links.new(tex.outputs['Color'], nmap.inputs['Color'])
+        mat.node_tree.links.new(nmap.outputs['Normal'], bsdf.inputs['Normal'])
+    MATS[key] = mat
+    return key
+
+
+def _pd_fur_material():
+    """Short black velour pile with stray grey lint, as on the well-loved toy.
+
+    A grey sheen lobe (KHR_materials_sheen) gives the soft velvet rim light the
+    real fabric shows at grazing angles, without fur cards or hair systems.
+    """
+    key = 'Friend_PlushDog_sherpa_fur'
+    if key in MATS:
+        return key
+    size = 256
+    rng = _fnp.random.default_rng(20261201)
+    pile = .55 * _pd_band_noise(size, 11, 2.2) + .30 * _pd_band_noise(size, 12, 6) + .15 * rng.random((size, size))
+    pile = (pile - pile.min()) / (pile.max() - pile.min())
+    lint = (rng.random((size, size)) > .9965).astype(_fnp.float64)
+    lint = .6 * lint + .1 * (_fnp.roll(lint, 1, 0) + _fnp.roll(lint, -1, 0) + _fnp.roll(lint, 1, 1) + _fnp.roll(lint, -1, 1))
+    normal = _pd_normal_image('Friend_PlushDog_velour_normal', pile + .6 * lint, 2.0)
+    crevice, tip, fluff = _pd_srgb('#141519'), _pd_srgb('#2D2F35'), _pd_srgb('#6A6B70')
+    t = (pile ** 1.15)[:, :, None]
+    rgba = _fnp.ones((size, size, 4), dtype=_fnp.float32)
+    col = crevice[None, None, :] * (1 - t) + tip[None, None, :] * t
+    m = _fnp.clip(lint, 0, 1)[:, :, None] * .55
+    rgba[:, :, :3] = _fnp.clip(col * (1 - m) + fluff[None, None, :] * m, 0, 1)
+    color = _f_image('Friend_PlushDog_velour_color', rgba)
+    return _pd_textured_material(key, '#24262B', color, normal, .55, .9, .2, sheen=(.7, '#6E7078', .45))
+
+
+def _pd_nose_material():
+    """Glossy black nylon cap with soft stuffing puckers and a fine twill."""
+    key = 'Friend_PlushDog_taffeta_nose'
+    if key in MATS:
+        return key
+    size = 256
+    yy, xx = _fnp.mgrid[:size, :size] / size
+    folds = _pd_band_noise(size, 41, 22)
+    folds = 1 - _fnp.abs(folds * 2 - 1)
+    twill = .5 + .5 * _fnp.sin((xx + yy) * math.tau * 96)
+    normal = _pd_normal_image('Friend_PlushDog_nylon_normal', 1.1 * folds + .05 * twill, 1.0)
+    rgba = _fnp.ones((size, size, 4), dtype=_fnp.float32)
+    base = _pd_srgb('#1A1C21')
+    rgba[:, :, :3] = _fnp.clip(base[None, None, :] * (.9 + .12 * folds + .05 * twill)[:, :, None], 0, 1)
+    color = _f_image('Friend_PlushDog_nylon_color', rgba)
+    return _pd_textured_material(key, '#1A1C21', color, normal, .2, .62, .3)
+
+
+def _pd_weld_and_scale_uv(obj, uv_scale=1.0, merge_dist=1e-6):
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=merge_dist)
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    bm.to_mesh(obj.data)
+    bm.free()
+    for poly in obj.data.polygons:
+        poly.use_smooth = True
+        if uv_scale != 1.0 and poly.material_index == 0:
+            for li in poly.loop_indices:
+                obj.data.uv_layers.active.data[li].uv *= uv_scale
+    obj.data.update()
+    obj['cloth_construction'] = 'Welded closed plush shell; short velour pile'
+    return obj
+
+
+def _pd_ellipsoid(P, centre, radii):
+    """Quilez's bound for an ellipsoid distance; exact on the surface."""
+    q = (P - _fnp.array(centre)) / _fnp.array(radii)
+    k0 = _fnp.linalg.norm(q, axis=-1)
+    k1 = _fnp.linalg.norm(q / _fnp.array(radii), axis=-1)
+    return k0 * (k0 - 1.0) / _fnp.maximum(k1, 1e-9)
+
+
+def _pd_smin(a, b, k):
+    h = _fnp.clip(.5 + .5 * (b - a) / k, 0, 1)
+    return b * (1 - h) + a * h - k * h * (1 - h)
+
+
+def _pd_sdf_loft(name, sdf, bbox, axis, down, rings, seg, mat, parent, seam=None, groove=None,
+                 nose_mat=None, uv_density=2.6, nose_uv=None):
+    """Mesh a smooth implicit volume as rings sliced perpendicular to `axis`.
+
+    Each ring is found by bisection from that slice's interior centroid, so
+    blended skull/snout/cheek volumes keep one welded, UV-mapped surface. When
+    `seam` is given, a ring lies exactly on that plane and every face beyond it
+    uses `nose_mat`, so the sewn cap ends on a real edge loop.
+    """
+    n = _fnp.array(axis, dtype=float); n /= _fnp.linalg.norm(n)
+    e1 = _fnp.array(down, dtype=float); e1 -= n * e1.dot(n); e1 /= _fnp.linalg.norm(e1)
+    e2 = _fnp.cross(n, e1)
+    lo, hi = _fnp.array(bbox[0], dtype=float), _fnp.array(bbox[1], dtype=float)
+    step = .011
+    axes = [_fnp.arange(lo[i], hi[i] + step, step) for i in range(3)]
+    grid = _fnp.stack(_fnp.meshgrid(*axes, indexing='ij'), -1).reshape(-1, 3)
+    inside = grid[sdf(grid) < 0]
+    assert len(inside) > 100, name + ' implicit volume is empty'
+    s_all = inside @ n
+    s_min, s_max = float(s_all.min()), float(s_all.max())
+    nb = 160
+    edges = _fnp.linspace(s_min, s_max, nb + 1)
+    idx = _fnp.clip(_fnp.digitize(s_all, edges) - 1, 0, nb - 1)
+    perp = inside - _fnp.outer(s_all, n)
+    counts = _fnp.bincount(idx, minlength=nb)
+    cent = _fnp.stack([_fnp.bincount(idx, perp[:, k], minlength=nb) for k in range(3)], -1)
+    valid = counts > 0
+    mids = .5 * (edges[:-1] + edges[1:])
+    cent = cent[valid] / counts[valid][:, None]
+    mids = mids[valid]
+
+    def centroid(s):
+        return _fnp.stack([_fnp.interp(s, mids, cent[:, k]) for k in range(3)], -1)
+
+    u = _fnp.linspace(0, 1, rings + 1)[1:-1]
+    s_rings = s_min + (s_max - s_min) * (1 - _fnp.cos(math.pi * u)) / 2
+    seam_ring = None
+    if seam is not None:
+        s_seam = float(_fnp.array(seam).dot(n))
+        seam_ring = int(_fnp.argmin(_fnp.abs(s_rings - s_seam)))
+        s_rings[seam_ring] = s_seam
+    origins = _fnp.outer(s_rings, n) + centroid(s_rings)
+    angles = math.tau * _fnp.arange(seg + 1) / seg
+    dirs = _fnp.outer(_fnp.cos(angles), e1) + _fnp.outer(_fnp.sin(angles), e2)
+    R = len(s_rings)
+    lo_r = _fnp.zeros((R, seg + 1))
+    hi_r = _fnp.full((R, seg + 1), float(_fnp.linalg.norm(hi - lo)))
+    for _ in range(40):
+        mid = .5 * (lo_r + hi_r)
+        P = origins[:, None, :] + dirs[None, :, :] * mid[..., None]
+        out = sdf(P.reshape(-1, 3)).reshape(R, seg + 1) > 0
+        hi_r = _fnp.where(out, mid, hi_r)
+        lo_r = _fnp.where(out, lo_r, mid)
+    radius = .5 * (lo_r + hi_r)
+    if groove is not None and seam_ring is not None:
+        depth, width = groove
+        radius = radius - depth * _fnp.exp(-((s_rings - s_rings[seam_ring]) / width) ** 2)[:, None]
+    ring_pts = origins[:, None, :] + dirs[None, :, :] * radius[..., None]
+
+    def pole(origin, direction):
+        a, b = 0.0, float(_fnp.linalg.norm(hi - lo))
+        for _ in range(40):
+            m = .5 * (a + b)
+            if sdf((origin + direction * m)[None, :])[0] > 0:
+                b = m
+            else:
+                a = m
+        return origin + direction * .5 * (a + b)
+
+    start = pole(origins[0], -n)
+    end = pole(origins[-1], n)
+    seg_len = _fnp.linalg.norm(_fnp.diff(ring_pts, axis=1), axis=-1)
+    circ = seg_len.sum(1)
+    repeats = _fnp.maximum(1, _fnp.round(circ * uv_density))
+    u_ring = _fnp.concatenate([_fnp.zeros((R, 1)), _fnp.cumsum(seg_len, 1)], 1) / circ[:, None] * repeats[:, None]
+    gaps = _fnp.linalg.norm(_fnp.diff(ring_pts, axis=0), axis=-1).mean(1)
+    v_ring = _fnp.concatenate([[0], _fnp.cumsum(gaps)]) + float(_fnp.linalg.norm(ring_pts[0].mean(0) - start))
+    v_end = v_ring[-1] + float(_fnp.linalg.norm(ring_pts[-1].mean(0) - end))
+    verts, uv, faces = [], [], []
+    for j in range(seg + 1):
+        verts.append(tuple(start)); uv.append((u_ring[0, j], 0.0))
+    base = len(verts)
+    for i in range(R):
+        for j in range(seg + 1):
+            verts.append(tuple(ring_pts[i, j])); uv.append((u_ring[i, j], v_ring[i] * uv_density))
+    tip = len(verts)
+    for j in range(seg + 1):
+        verts.append(tuple(end)); uv.append((u_ring[-1, j], v_end * uv_density))
+    face_ring = []
+    for j in range(seg):
+        faces.append((j, base + j + 1, base + j)); face_ring.append(-1)
+    for i in range(R - 1):
+        for j in range(seg):
+            a = base + i * (seg + 1) + j
+            faces.append((a, a + 1, a + seg + 2, a + seg + 1)); face_ring.append(i)
+    last = base + (R - 1) * (seg + 1)
+    for j in range(seg):
+        faces.append((last + j, last + j + 1, tip + j)); face_ring.append(R - 1)
+    obj = _f_mesh(name, verts, faces, uv, mat, parent)
+    if nose_mat is not None and seam_ring is not None:
+        obj.data.materials.append(MATS[nose_mat])
+        uv_layer = obj.data.uv_layers.active.data
+        for poly, ring in zip(obj.data.polygons, face_ring):
+            if ring >= seam_ring:
+                poly.material_index = 1
+                for li in poly.loop_indices:
+                    co = _fnp.array(obj.data.vertices[obj.data.loops[li].vertex_index].co)
+                    scale = nose_uv or 1.4
+                    uv_layer[li].uv = (float(co.dot(e2)) * scale + .5, float(co.dot(e1)) * scale + .5)
+    _pd_weld_and_scale_uv(obj)
+    obj['construction'] = 'Single welded implicit plush volume'
+    return obj, seam_ring
+
+
+def _pd_limb(name, points, radii, mat, parent, sides=22, steps=5, flat=1.0, ref_axis=(0, 0, 1),
+             uv_density=2.6, cap=(True, True)):
+    """Soft stuffed tube along a Catmull-Rom path with rounded, stuffed ends."""
+    pts, rad = [], []
+    stations = [(*p, r) for p, r in zip(points, radii)]
+    for k in range(len(stations) - 1):
+        a = _fnp.array(stations[max(0, k - 1)], dtype=float)
+        b = _fnp.array(stations[k], dtype=float)
+        c = _fnp.array(stations[k + 1], dtype=float)
+        d = _fnp.array(stations[min(len(stations) - 1, k + 2)], dtype=float)
+        for s in range(steps):
+            t = s / steps
+            v = .5 * ((2 * b) + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t ** 3)
+            pts.append(_FVector(v[:3])); rad.append(max(.004, float(v[3])))
+    pts.append(_FVector(stations[-1][:3])); rad.append(float(stations[-1][3]))
+    tangents = []
+    for j in range(len(pts)):
+        t = pts[min(j + 1, len(pts) - 1)] - pts[max(j - 1, 0)]
+        tangents.append(t.normalized())
+    caps = 6
+    rows = []  # (centre, radius, tangent)
+    if cap[0]:
+        for k in range(caps, 0, -1):
+            phi = math.pi / 2 * k / caps
+            rows.append((pts[0] - tangents[0] * rad[0] * math.sin(phi), rad[0] * math.cos(phi), tangents[0]))
+    rows += list(zip(pts, rad, tangents))
+    if cap[1]:
+        for k in range(1, caps + 1):
+            phi = math.pi / 2 * k / caps
+            rows.append((pts[-1] + tangents[-1] * rad[-1] * math.sin(phi), rad[-1] * math.cos(phi), tangents[-1]))
+    ref = _FVector(ref_axis).normalized()
+    side = None
+    verts, uv, faces = [], [], []
+    v_acc = 0.0
+    for j, (centre, r, tangent) in enumerate(rows):
+        if side is None:
+            side = tangent.cross(ref)
+            if side.length < 1e-4:
+                side = tangent.cross(_FVector((1, 0, 0)))
+            side.normalize()
+        else:
+            side = side - tangent * side.dot(tangent)
+            side.normalize()
+        up = side.cross(tangent).normalized()
+        if j:
+            v_acc += (centre - rows[j - 1][0]).length
+        repeats = max(1, round(math.tau * r * uv_density)) if r > .01 else 1
+        for i in range(sides + 1):
+            a = math.tau * i / sides
+            verts.append(tuple(centre + side * math.cos(a) * r * flat + up * math.sin(a) * r))
+            uv.append((repeats * i / sides, v_acc * uv_density))
+    for j in range(len(rows) - 1):
+        for i in range(sides):
+            a = j * (sides + 1) + i
+            faces.append((a, a + sides + 1, a + sides + 2, a + 1))
+    obj = _f_mesh(name, verts, faces, uv, mat, parent)
+    return _pd_weld_and_scale_uv(obj, merge_dist=1e-5)
+
+
+def _pd_torso_sdf(P):
+    """One smooth pear, wider at the seat and narrowing to the neck.
+
+    Blending separate seat/belly/chest volumes left a pinched waist, a belly
+    bulge and a rear bump. The loft only needs a correct inside/outside sign.
+    """
+    x, y, z = P[..., 0], P[..., 1], P[..., 2]
+    h = _fnp.clip((z - .02) / 1.0, 0, 1)
+    rx = .235 - .08 * h
+    ry = .205 - .06 * h
+    yc = .05 - .02 * h
+    return (x / rx) ** 2 + ((y - yc) / ry) ** 2 + ((z - .52) / .5) ** 2 - 1
+
+
+# The host dog's neck pivot sits on this chest; the head is shown at this scale.
+_PD_NECK = (0, .03, 1.0)
+_PD_HEAD_SCALE = .9
+
+
+def make_plush_dog(name='PlushDog', loc=(0, 0, 0), scale=1, parent=None, yaw=0):
+    """A sitting twin of the host dog, modelled on Ferris's childhood toy.
+
+    The head (face, glass eyes, ears and seams) has the host dog's shape, in
+    this toy's body velour; only its nose zone wears the matte nylon cap fabric. The chubby sitting
+    velour body, stubby arms, short legs and tail are this toy's own.
+    """
+    fur = _pd_fur_material()
+    root = group(name)
+    body = group(name + '_Body', (0, .05, .14), root)
+    _pd_sdf_loft(name + '_Torso', _pd_torso_sdf, ((-.4, -.35, 0), (.4, .45, 1.1)), (0, 0, 1), (0, 1, 0),
+                 34, 40, fur, body)
+
+    for side, sign in [('L', -1), ('R', 1)]:
+        arm = group(name + '_Arm_' + side, (sign * .17, -.03, .9), body)
+        _pd_limb(name + '_ArmCloth_' + side,
+                 [(sign * .15, -.01, .92), (sign * .23, -.09, .84), (sign * .275, -.17, .74), (sign * .285, -.21, .68)],
+                 [.075, .088, .092, .096], fur, arm, sides=22, ref_axis=(0, -1, 0))
+        leg = group(name + '_Leg_' + side, (sign * .12, 0, .16), body)
+        _pd_limb(name + '_LegCloth_' + side,
+                 [(sign * .12, .0, .16), (sign * .145, -.15, .115), (sign * .155, -.25, .11)],
+                 [.1, .1, .11], fur, leg, sides=24, ref_axis=(1, 0, 0))
+
+    tail = group(name + '_Tail', (0, .24, .27), body)
+    _pd_limb(name + '_TailCloth', [(0, .22, .27), (0, .38, .3), (.015, .5, .37), (.03, .56, .45)],
+             [.05, .056, .052, .048], fur, tail, sides=18, ref_axis=(1, 0, 0))
+
+    # Author the head exactly as make_dog does, around the same neck pivot,
+    # then seat that pivot on this body. Children keep their pivot-relative
+    # placement, so eyes, ears and seams stay where the host dog has them.
+    p = _f_palette()
+    # Head and ears are cut from the same velour as the body; only the nose differs.
+    p['fur'] = fur
+    p['nose'] = _pd_nose_material()
+    head = group(name + '_Head', (0, 0, 1.48), body)
+    face = _f_dog_face(name, p, head)
+    _f_dog_eye(name, 'L', (-.368, -.417, 2.02), .125, p, head, face)
+    _f_dog_eye(name, 'R', (.368, -.417, 2.02), .125, p, head, face)
+    for side, sign in [('L', -1), ('R', 1)]:
+        ear = group(name + '_Ear_' + side, (sign * .46, .005, 2.12), head)
+        ear_cloth = _f_dog_sweep(name + '_EarCloth_' + side, [(sign * .44, .01, 2.16, .055, .052),
+            (sign * .53, -.02, 2.07, .15, .08), (sign * .58, -.04, 1.94, .17, .085),
+            (sign * .60, -.07, 1.78, .155, .08), (sign * .59, -.11, 1.64, .12, .07),
+            (sign * .57, -.14, 1.56, .05, .035), (sign * .56, -.14, 1.54, .003, .003)], p['fur'], ear, sides=28)
+        _f_dog_surface_stitch(name + '_EarSeam_' + side, ear_cloth,
+            [(sign * .58, -.12, 2.02), (sign * .64, -.15, 1.88),
+             (sign * .63, -.17, 1.70), (sign * .58, -.19, 1.56)], p['seam'], ear)
+
+    def shorten_muzzle(y):
+        return y if y >= -.28 else -.28 + (y + .28) * .84
+    for child in head.children_recursive:
+        if child.type == 'EMPTY':
+            child.location.y = shorten_muzzle(child.location.y)
+        elif child.type == 'MESH':
+            for vertex in child.data.vertices:
+                vertex.co.y = shorten_muzzle(vertex.co.y)
+    bpy.context.view_layer.update()
+    head.matrix_world = _FMatrix.Translation(_PD_NECK) @ _FMatrix.Scale(_PD_HEAD_SCALE, 4)
+
+    out = _f_finish_root(root, loc, scale, parent, 'plush_dog', _PD_NECK[2] + (2.41 - 1.48) * _PD_HEAD_SCALE)
+    if yaw:
+        out.rotation_euler = (0, 0, yaw)
+    return out

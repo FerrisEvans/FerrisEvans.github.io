@@ -1,7 +1,7 @@
-import { AnimationMixer, LoopOnce, LoopRepeat, type AnimationAction, type AnimationClip, type Object3D } from 'three';
+import { AnimationMixer, LoopOnce, LoopRepeat, MathUtils, type AnimationAction, type AnimationClip, type Object3D } from 'three';
 import type { HoverTarget } from './types';
 
-/** Keep the bear's authored clips and let the garden birds quietly look around.
+/** Keep the bear's authored clips and let the garden birds glance about and hop.
  * Reduced motion restores their original pose and stops every idle loop. */
 export function createAnimation(root: Object3D, clips: AnimationClip[]) {
   const mixer = new AnimationMixer(root);
@@ -12,7 +12,7 @@ export function createAnimation(root: Object3D, clips: AnimationClip[]) {
   let foreground: AnimationAction | undefined, retiring: AnimationAction | undefined, retireAfter = 0;
   const birds = ['GardenBird_0', 'GardenBird_1', 'GardenBird_2'].flatMap(name => {
     const object = root.getObjectByName(name);
-    return object ? [{ object, rotation: object.rotation.clone() }] : [];
+    return object ? [{ object, rotation: object.rotation.clone(), position: object.position.clone(), glance: 0 }] : [];
   });
   function play(name: string) {
     if (reduced) return;
@@ -48,8 +48,17 @@ export function createAnimation(root: Object3D, clips: AnimationClip[]) {
       mixer.update(dt);
       if (retiring) { retireAfter -= dt; if (retireAfter <= 0) { retiring.stop(); retiring = undefined; } }
     }
-    birds.forEach(({ object, rotation }, i) => {
-      object.rotation.y = rotation.y + (reduced ? 0 : Math.sin(time * .62 + i * 2.3) * .13);
+    birds.forEach((bird, i) => {
+      const { object, rotation, position } = bird;
+      if (reduced) { object.rotation.y = rotation.y; object.position.y = position.y; bird.glance = 0; return; }
+      // Small birds turn their heads in quick, discrete glances and now and
+      // then give a little double hop on their perch.
+      const step = Math.floor(time / (1.3 + i * .37) + i * 5.1);
+      const target = Math.sin(step * 12.9898 + i * 78.233) * .55;
+      bird.glance = MathUtils.damp(bird.glance, target, 14, dt);
+      object.rotation.y = rotation.y + bird.glance;
+      const hop = (time + i * 2.7) % (6.5 + i * 1.3);
+      object.position.y = position.y + (hop < .56 ? Math.abs(Math.sin(hop / .28 * Math.PI)) * .07 : 0);
     });
   }
   return {

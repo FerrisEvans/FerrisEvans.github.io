@@ -7,6 +7,12 @@ with a fuller continuous head/body silhouette and an open green reading book.
 The dog smells a raised flower pot, the bear reads beside the picnic, and the
 rabbit tends a small raised flowerbed with the sourced watering can. Dog and rabbit are original
 reference-led plush models, with packed fabric textures and separate joints.
+A second black plush dog (`PlushDog`) sits beside the desk with a striped toy
+ball. Its head (face, glass eyes, ears and seams) is built by the same code as
+the host dog's and seated at 0.9 scale, but cut from the same velour as its
+body; only the nose zone uses a matte black nylon fabric. Its slim sitting
+body, stubby arms, short legs and tail are its own, with a sheen lobe exported as `KHR_materials_sheen`. Its previous version is archived in
+`scripts/island/archive/plush_dog_previous.py.txt`.
 User-provided photographs guided their original modeling. Those photographs
 are no longer retained in the repository and are not build inputs or embedded
 runtime textures; the checked-in Python geometry reconstructs both characters.
@@ -222,7 +228,12 @@ spine; both fountain water surfaces have explicit anchors. The rabbit's can
 is parented to its hand grip; its measured nozzle centre and unit `flow_axis`
 are exported as metadata. A local Z pour angle of -0.95 rad turns the true
 nozzle direction downward, while the soil target remains fixed under
-`Environment`. Content titles and links stay in HTML.
+`Environment`. `Picnic_SteamAnchor` and `Desk_SteamAnchor` mark the tea and
+coffee steam sources, and `Tree_LeafAnchor_*` record each crown's centre,
+radius and ground height. The runtime's ambient layer (`src/scripts/island/ambient.ts`)
+uses them for steam, drifting leaves, butterflies by day and fireflies at night;
+each is a single instanced draw call and all are hidden under reduced motion.
+Content titles and links stay in HTML.
 
 The homepage itself hosts this scene. A separate exploration page or a normal
 article grid is not part of this garden asset's intended entry flow. Browser

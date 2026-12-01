@@ -144,7 +144,9 @@ asset('furniture','lamp_table',(-.10,.49,1.28),.44,parent=DESK_LAMP)
 for x,y,z,ang in [(-1.47,.32,1.28,.12),(-1.45,.34,1.338,-.12)]:
     asset('furniture','book_single',(x,y,z),(.22,.76,.76),rotation=(0,math.pi/2,ang),parent=BOARD)
 cylinder('Cup cork coaster',(-.27,-.18,1.291),.135,.018,'woodlight',BOARD,24)
-asset('picnic','mug',(-.27,-.18,1.301),.46,yaw=.36,parent=BOARD)
+desk_mug=asset('picnic','mug',(-.27,-.18,1.301),.46,yaw=.36,parent=BOARD)
+STEAM_MUG=group('Desk_SteamAnchor',(-.27,-.18,library_bounds(desk_mug)[1].z-.01),ENV)
+STEAM_MUG['effectRole']='coffee steam source at the mug rim; Three +Y up'
 asset('plants','cacti_plant_pot_small',(-1.64,.66,1.28),.28,parent=BOARD)
 OPEN_BOOK=group('Desk_OpenBook',(-.91,-.18,1.31),BOARD)
 box('Open journal cloth cover',(-.91,-.18,1.299),(.73,.46,.028),'roof',OPEN_BOOK,.012)
@@ -175,6 +177,11 @@ tube('Pencil graphite',[(-1.30,-.437,1.30),(-1.27,-.44,1.30)],.008,'ink',BOARD,1
 BEAR.matrix_world = Matrix.Translation((-2.70,-1.45,.46)) @ Matrix.Rotation(.09,4,'Z') @ Matrix.Scale(.78,4) @ Matrix.Translation((-.08,1.63,-.43))
 exec(compile((ROOT/'scripts/island/friends.py').read_text(), 'friends.py', 'exec'), globals())
 DOG=make_dog(name='Dog',loc=(-1.05,-1.55,.45),scale=.82)
+PLUSH_DOG=make_plush_dog(name='PlushDog',loc=(.18,-1.48,.45),scale=.98,yaw=.36)
+# A well-loved striped rubber ball keeps the sitting plush company.
+TOY_BALL=group('PlushDog_ToyBall',(.98,-2.02,GROUND+.115),ENV)
+ellipsoid('Toy ball rubber',(.98,-2.02,GROUND+.115),(.115,.115,.112),'coral',TOY_BALL,24,14)
+torus('Toy ball stripe',(.98,-2.02,GROUND+.115),.111,.018,'cream',TOY_BALL,rot=(.5,.35,0),major=32)
 RABBIT=make_rabbit(name='Rabbit',loc=(4.65,-2.10,.45),scale=.72)
 
 # A flower at the host's nose height gives the dog's curious bow a real object.
@@ -259,7 +266,9 @@ asset('picnic','pillow_large_green',(-4.27,-2.54,GROUND+.085),.50,rotation=(1.28
 asset('picnic','pillow_small_blue',(-3.01,-3.35,GROUND+.085),.48,rotation=(1.38,0,-.17))
 asset('picnic','picnic_basket_square',(-4.65,-3.27,GROUND+.01),.50,yaw=.08)
 asset('picnic','serving_tray_round',(-3.52,-2.55,GROUND+.09),.62)
-asset('picnic','teapot',(-3.57,-2.54,GROUND+.153),.48,yaw=.18)
+teapot=asset('picnic','teapot',(-3.57,-2.54,GROUND+.153),.48,yaw=.18)
+STEAM_TEA=group('Picnic_SteamAnchor',(-3.57,-2.54,library_bounds(teapot)[1].z+.02),ENV)
+STEAM_TEA['effectRole']='warm tea steam source above the lid; Three +Y up'
 asset('picnic','mug',(-3.03,-2.64,GROUND+.09),.47,yaw=.30)
 asset('picnic','grapes_bowl',(-3.92,-2.94,GROUND+.09),.67)
 asset('picnic','plate_A',(-3.25,-3.04,GROUND+.09),.55)
@@ -273,13 +282,20 @@ RADIO_NOTES['effectRole']='note source; Three +Y up'
 
 # Trees create an asymmetric canopy around the clearing. Their branches and
 # crowns are the source meshes, with small scale variation rather than copies.
-for name,loc,scale,rot in [
+tree_objects=[asset('forest',name,loc,scale,yaw=rot) for name,loc,scale,rot in [
     ('Tree_1_C_Color1',(-4.45,2.95,GROUND),.53,-.16),
     ('Tree_3_A_Color1',(-5.10,-1.13,GROUND),.71,.40),
     ('Tree_4_A_Color1',(0.83,3.65,GROUND),.80,-.18),
     ('Tree_1_B_Color1',(4.28,3.19,GROUND),.86,.47),
-]:asset('forest',name,loc,scale,yaw=rot)
-asset('park','tree',(-2.95,3.58,GROUND),.66,yaw=.20)
+]]
+tree_objects.append(asset('park','tree',(-2.95,3.58,GROUND),.66,yaw=.20))
+# Leaves drift down from inside each measured crown, landing on the lawn.
+for i,objects in enumerate(tree_objects):
+    lo,hi=library_bounds(objects)
+    crown=group('Tree_LeafAnchor_'+str(i),((lo.x+hi.x)/2,(lo.y+hi.y)/2,lo.z+(hi.z-lo.z)*.7),ENV)
+    crown['crown_radius']=min(hi.x-lo.x,hi.y-lo.y)*.32
+    crown['ground']=GROUND
+    crown['effectRole']='leaf release volume centre; Three +Y up'
 # Low edging leaves the foreground open and clearly displays ground access.
 for stem,loc,s,angle in [
  ('hedge_straight_long',(-2.50,3.85,GROUND),(.70,.44,.49),0),
@@ -318,6 +334,20 @@ for i,(x,y,s) in enumerate([(-5.38,2.88,.68),(-3.52,3.54,.61),(4.90,2.94,.68),(5
 for i,(x,y,z,s,angle) in enumerate([(3.42,-2.25,.79,.77,-.35),(1.66,-3.10,GROUND,.84,.20),(-4.60,.12,1.13,.73,-.20)]):
     perch=group('GardenBird_'+str(i),(x,y,z),ENV)
     asset('park','bird',(x,y,z),s,yaw=angle,parent=perch)
+
+# Little toadstool families gather in the shade at the foot of three trees.
+def toadstool(x,y,h,r,lean):
+    stem_top=(x+math.sin(lean)*h*.35,y,GROUND+h)
+    tube('Toadstool stem',[(x,y,GROUND),(x+math.sin(lean)*h*.12,y,GROUND+h*.55),stem_top],r*.34,'cream',ENV,2)
+    ellipsoid('Toadstool cap',(stem_top[0],y,stem_top[2]+r*.18),(r,r,r*.58),'coral',ENV,18,9,(0,lean,0))
+    for k in range(5):
+        a=k*2.4+lean*3;u=.55
+        ellipsoid('Toadstool spot',(stem_top[0]+math.cos(a)*r*u,y+math.sin(a)*r*u,stem_top[2]+r*.18+r*.47),
+            (r*.16,r*.16,r*.07),'cream',ENV,8,5,(0,lean,0))
+for tx,ty,cluster in [(-4.05,2.52,[(0,0,.26,.13,.12),(.17,-.1,.17,.09,-.2),(-.13,-.12,.13,.07,.25)]),
+                      (-4.68,-1.55,[(0,0,.22,.11,-.12),(.15,.06,.14,.075,.22)]),
+                      (3.92,2.78,[(0,0,.24,.12,.1),(-.16,-.07,.15,.08,-.24),(.13,-.13,.11,.06,.3)])]:
+    for dx,dy,h,r,lean in cluster:toadstool(tx+dx,ty+dy,h,r,lean)
 
 # Two understated planted pockets soften the edge between path and lawn.
 # Reused grasses, flat stones and flowers make a planted bed rather than loose

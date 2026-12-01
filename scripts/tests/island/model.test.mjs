@@ -35,7 +35,7 @@ test('authored island is a self-contained glTF binary with an honest size and me
 
 test('generic content targets and coordinated character clips survive Blender export', () => {
   const names = new Set(document.nodes.map(node => node.name));
-  for (const name of ['Library', 'Dog', 'Rabbit', 'Bear', 'Noticeboard', 'Categories', 'Tags', 'Mailbox', 'Bear_Head', 'Bear_Arm_R', 'Dog_Eye_L', 'Dog_Eye_R', 'Rabbit_Eye_L', 'Rabbit_Eye_R']) {
+  for (const name of ['Library', 'Dog', 'PlushDog', 'Rabbit', 'Bear', 'Noticeboard', 'Categories', 'Tags', 'Mailbox', 'Bear_Head', 'Bear_Arm_R', 'Dog_Eye_L', 'Dog_Eye_R', 'PlushDog_Head', 'PlushDog_Eye_L', 'PlushDog_Eye_R', 'Rabbit_Eye_L', 'Rabbit_Eye_R']) {
     assert(names.has(name), `${name} is an exported semantic interaction node`);
   }
   for (const name of ['Idle', 'Attention', 'Wave']) {
@@ -110,15 +110,19 @@ test('continuous ground texture replaces tiled repetition without altering the t
 });
 
 test('dog fabric keeps its charcoal tint in the delivered texture pixels', async () => {
-  const material = document.materials.find(material => material.name === 'Friend_Dog_fine_charcoal_terry');
-  assert(material?.pbrMetallicRoughness?.baseColorTexture, 'the dog has a real fabric color texture');
-  const texture = document.textures[material.pbrMetallicRoughness.baseColorTexture.index];
-  const image = document.images[texture.source];
-  const view = document.bufferViews[image.bufferView];
-  const start = 20 + binary.readUInt32LE(12) + 8 + (view.byteOffset ?? 0);
-  const stats = await sharp(binary.subarray(start, start + view.byteLength)).stats();
-  assert.equal(stats.channels.length, 4);
-  for (const channel of stats.channels.slice(0, 3)) assert(channel.mean < 60, 'the fabric must stay charcoal rather than turning white after export');
+  for (const matName of ['Friend_Dog_fine_charcoal_terry', 'Friend_PlushDog_sherpa_fur', 'Friend_PlushDog_taffeta_nose']) {
+    const material = document.materials.find(material => material.name === matName);
+    assert(material?.pbrMetallicRoughness?.baseColorTexture, `${matName} has a real fabric color texture`);
+    const texture = document.textures[material.pbrMetallicRoughness.baseColorTexture.index];
+    const image = document.images[texture.source];
+    const view = document.bufferViews[image.bufferView];
+    const start = 20 + binary.readUInt32LE(12) + 8 + (view.byteOffset ?? 0);
+    const stats = await sharp(binary.subarray(start, start + view.byteLength)).stats();
+    assert.equal(stats.channels.length, 4);
+    for (const channel of stats.channels.slice(0, 3)) {
+      assert(channel.mean > 15 && channel.mean < 60, `${matName} stays readable charcoal rather than turning white or pitch black`);
+    }
+  }
 });
 
 test('rabbit keeps a subtle smile without a muzzle or vertical nose line', async () => {

@@ -82,7 +82,8 @@ report = {
     'coordinates': {'Blender': 'Z up, front -Y', 'Three': 'Y up, front +Z', 'groundHeight': GROUND,
         'overviewEye': [9, 12, 15], 'overviewTarget': [0, 1.55, 0], 'footprint': [12.96, 9.72]},
     'originalGeometry': ['Ferris bear, glasses, sprout, book, stool and character animation',
-        'reference-led Dog and Rabbit plush friends with packed cloth detail',
+        'reference-led Dog, PlushDog and Rabbit plush friends with packed cloth detail',
+        'toadstool clusters and a striped toy ball',
         'joining deck boards, bookshelf frame and dowels, open journal and pencil, coaster, planted soil pockets and connected light cable'],
     'interactionPivots': [
         {'name': obj.name, 'parent': obj.parent.name if obj.parent else None,
@@ -92,9 +93,9 @@ report = {
          **({'flow_axis': list(obj['flow_axis'])} if 'flow_axis' in obj else {})}
         for obj in scene.objects if obj.type == 'EMPTY' and (obj.name in {
             'Library_Books','Library_FeatureBook','Desk_Lamp','Desk_OpenBook','Desk_Page','Fountain_WaterAnchor','Fountain_BasinAnchor','Radio','Radio_NoteAnchor',
-            'Plants_Monstera','Plants_Sansevieria','Plants_Pothos','Dog','Rabbit','Bear_Book','Bear_Book_Page','Dog_FlowerAnchor',
+            'Plants_Monstera','Plants_Sansevieria','Plants_Pothos','Dog','PlushDog','Rabbit','Bear_Book','Bear_Book_Page','Dog_FlowerAnchor',
             'Rabbit_WateringCan','Rabbit_WateringCanGrip','Rabbit_WaterNozzleAnchor','Rabbit_WaterTargetAnchor',
-            'GardenLight_0','GardenLight_1'} or obj.name.endswith('_Foliage'))],
+            'GardenLight_0','GardenLight_1','Picnic_SteamAnchor','Desk_SteamAnchor','PlushDog_ToyBall'} or obj.name.endswith('_Foliage') or obj.name.startswith('Tree_LeafAnchor_'))],
     'sourceLicense': 'External assets CC0-1.0 by Isa Lousberg / Tiny Treats and Kay Lousberg / KayKit. Source packages, licenses, hashes and actual mesh origins are retained.',
     'buildCommand': '/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python scripts/island/build_scene.py',
 }

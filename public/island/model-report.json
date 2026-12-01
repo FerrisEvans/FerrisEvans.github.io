@@ -5745,12 +5745,12 @@
       "group": "Environment"
     }
   ],
-  "bytes": 6084380,
-  "triangles": 146098,
-  "meshes": 108,
-  "drawCalls": 111,
-  "materials": 43,
-  "textures": 24,
+  "bytes": 7259396,
+  "triangles": 177670,
+  "meshes": 126,
+  "drawCalls": 130,
+  "materials": 46,
+  "textures": 28,
   "animations": [
     {
       "name": "Idle",
@@ -5786,7 +5786,8 @@
   },
   "originalGeometry": [
     "Ferris bear, glasses, sprout, book, stool and character animation",
-    "reference-led Dog and Rabbit plush friends with packed cloth detail",
+    "reference-led Dog, PlushDog and Rabbit plush friends with packed cloth detail",
+    "toadstool clusters and a striped toy ball",
     "joining deck boards, bookshelf frame and dowels, open journal and pencil, coaster, planted soil pockets and connected light cable"
   ],
   "interactionPivots": [
@@ -5841,6 +5842,16 @@
       "role": ""
     },
     {
+      "name": "Desk_SteamAnchor",
+      "parent": "Environment",
+      "positionThree": [
+        -0.27,
+        1.406,
+        0.18
+      ],
+      "role": "coffee steam source at the mug rim; Three +Y up"
+    },
+    {
       "name": "Desk_OpenBook",
       "parent": "Noticeboard",
       "positionThree": [
@@ -5867,6 +5878,26 @@
         -1.05,
         0.45,
         1.55
+      ],
+      "role": ""
+    },
+    {
+      "name": "PlushDog",
+      "parent": null,
+      "positionThree": [
+        0.18,
+        0.45,
+        1.48
+      ],
+      "role": ""
+    },
+    {
+      "name": "PlushDog_ToyBall",
+      "parent": "Environment",
+      "positionThree": [
+        0.98,
+        0.565,
+        2.02
       ],
       "role": ""
     },
@@ -6038,6 +6069,16 @@
       "role": "foliage-only"
     },
     {
+      "name": "Picnic_SteamAnchor",
+      "parent": "Environment",
+      "positionThree": [
+        -3.57,
+        0.91792,
+        2.54
+      ],
+      "role": "warm tea steam source above the lid; Three +Y up"
+    },
+    {
       "name": "Radio",
       "parent": "Mailbox",
       "positionThree": [
@@ -6056,6 +6097,56 @@
         1.76
       ],
       "role": "note source; Three +Y up"
+    },
+    {
+      "name": "Tree_LeafAnchor_0",
+      "parent": "Environment",
+      "positionThree": [
+        -4.43334,
+        3.34909,
+        -2.98904
+      ],
+      "role": "leaf release volume centre; Three +Y up"
+    },
+    {
+      "name": "Tree_LeafAnchor_1",
+      "parent": "Environment",
+      "positionThree": [
+        -5.1,
+        2.19278,
+        1.13
+      ],
+      "role": "leaf release volume centre; Three +Y up"
+    },
+    {
+      "name": "Tree_LeafAnchor_2",
+      "parent": "Environment",
+      "positionThree": [
+        0.83023,
+        3.40366,
+        -3.65362
+      ],
+      "role": "leaf release volume centre; Three +Y up"
+    },
+    {
+      "name": "Tree_LeafAnchor_3",
+      "parent": "Environment",
+      "positionThree": [
+        4.09825,
+        3.41763,
+        -3.29911
+      ],
+      "role": "leaf release volume centre; Three +Y up"
+    },
+    {
+      "name": "Tree_LeafAnchor_4",
+      "parent": "Environment",
+      "positionThree": [
+        -2.95,
+        2.12168,
+        -3.58
+      ],
+      "role": "leaf release volume centre; Three +Y up"
     }
   ],
   "sourceLicense": "External assets CC0-1.0 by Isa Lousberg / Tiny Treats and Kay Lousberg / KayKit. Source packages, licenses, hashes and actual mesh origins are retained.",

@@ -7,6 +7,7 @@ import { releaseObjectResources } from '../../../src/scripts/island/resources.ts
 function fixture(t, flowAxis = [0, -1, 0]) {
   const root = new Group(), scene = new Scene(); scene.add(root);
   const names = ['Dog_Head', 'Dog_Tail', 'Dog_Ear_L', 'Dog_Ear_R', 'Dog_Arm_L', 'Dog_Eye_L', 'Dog_Eye_R',
+    'PlushDog_Body', 'PlushDog_Head', 'PlushDog_Tail', 'PlushDog_Ear_L', 'PlushDog_Ear_R', 'PlushDog_Arm_L', 'PlushDog_Arm_R', 'PlushDog_Eye_L', 'PlushDog_Eye_R',
     'Rabbit_Head', 'Rabbit_Ear_L', 'Rabbit_Ear_R', 'Rabbit_Eye_L', 'Rabbit_Eye_R', 'Rabbit_WateringCan'];
   const parts = new Map(names.map((name, index) => {
     const object = new Object3D(); object.name = name;
@@ -38,7 +39,7 @@ test('unhovered dog and rabbit carry out actual sniffing and watering movements'
     water ||= state.waterVisible;
     canRotation = Math.max(canRotation, Math.abs(parts.get('Rabbit_WateringCan').rotation.x - baseline.get('Rabbit_WateringCan').rotation[0]));
     assert.equal(state.active, null);
-    for (const actor of ['Dog', 'Rabbit']) {
+    for (const actor of ['Dog', 'PlushDog', 'Rabbit']) {
       const left = `${actor}_Eye_L`, right = `${actor}_Eye_R`;
       assert(Math.abs(parts.get(left).scale.y / baseline.get(left).scale[1] - parts.get(right).scale.y / baseline.get(right).scale[1]) < 1e-12, `${actor} blinks both eyes together`);
     }
@@ -56,8 +57,12 @@ test('greetings transition independently and reduced motion restores all joints 
   for (let time = 0; time < 1; time += .05) activity.update(time, .05, false);
   assert(activity.state().dog.greeting > .9);
   assert(Math.abs(parts.get('Dog_Arm_L').rotation.z - baseline.get('Dog_Arm_L').rotation[2]) > .5);
+  activity.hover('plushDog');
+  for (let time = .95; time < 2; time += .05) activity.update(time, .05, false);
+  assert(activity.state().plushDog.greeting > .9);
+  assert(Math.abs(parts.get('PlushDog_Arm_L').rotation.y - baseline.get('PlushDog_Arm_L').rotation[1]) > .4);
   activity.hover('rabbit');
-  for (let time = 1; time < 3; time += .05) activity.update(time, .05, false);
+  for (let time = 2; time < 4; time += .05) activity.update(time, .05, false);
   assert(activity.state().rabbit.greeting > .9 && activity.state().dog.greeting < .001);
   assert.equal(activity.state().waterVisible, false, 'the rabbit pauses watering while greeting');
   activity.update(3, .05, true);
