@@ -308,4 +308,16 @@ Total liabilities plus equity comes to $5,100 + 800 + 3,200 + 420 = 9,520$, brin
 
 ## How the Statements Connect
 
-As this walkthrough shows, the most direct bridge between the balance sheet and the income statement is **retained earnings**: whatever profit a business earns on the income statement and chooses not to pay out as dividends flows straight into shareholders' equity on the balance sheet. Meanwhile, the cash flow statement reconciles every cash movement behind the scenes, explaining exactly how the company arrived at its ending cash balance.
+As this walkthrough shows, the most direct bridge between the balance sheet and the income statement is **retained earnings**: once dividends are paid out, whatever **net income** remains flows straight into shareholders' equity (in our example, 520 in net income minus 100 in cash dividends leaves 420 in retained earnings). Zoom out to include the **cash flow statement** and the dimension of time, and the full picture clicks into place:
+
+1. **The income statement tracks the journey; the balance sheet captures the destination.** Think of the balance sheet as a snapshot—what the company owns and owes at a single point in time (say, December 31). By contrast, the income statement and cash flow statement are more like video reels, recording how the company earned profits and moved cash over the course of a year. At year-end, the income statement's bottom line rolls into retained earnings, carrying the balance sheet forward in balance [@assets].
+2. **The cash flow statement explains how cash got from A to B.** Look back at the three net cash-flow lines from our earlier table: $-500$ from operating activities, $-5,850$ from investing activities, and $8,070$ from financing activities. Add them together and you get:
+
+   $$
+   -500 - 5,850 + 8,070 = 1,720
+   $$
+
+   Since this was a brand-new company starting with zero cash, that sum matches **Cash & Cash Equivalents** on the ending balance sheet ($1,720$) to the penny. In other words, the cash flow statement breaks down exactly *why* the cash line ended up where it did.
+3. **Profitable doesn't always mean cash-rich.** Notice the striking contrast in our example: the company posted a healthy **net income** of 520, yet **net cash flows from operating activities** came out to $-500$. That gap exists because the income statement runs on **accrual accounting**—as soon as the goods shipped, all 4,300 counted as revenue, even though 1,300 is still sitting unpaid in **Accounts Receivable**. On top of that, the company tied up 150 in **Prepayments** for next year's materials and still has 500 of unsold **Inventory** sitting in the warehouse. Looking only at the income statement could fool you into thinking the business is swimming in cash; it takes the cash flow statement and balance sheet together to show where cash is actually trapped and whether liquidity risk is building up.
+
+If we boil each statement down to a single idea: the **balance sheet** shows a company's *financial foundation and capital structure*, the **income statement** shows *how profitable the business model is*, and the **cash flow statement** shows its *lifeblood and resilience*. Only by reading all three side by side do you see the real story of a business.
